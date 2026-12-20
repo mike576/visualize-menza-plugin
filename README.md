@@ -14,6 +14,14 @@ megjelenik a panel; az A/B jelvény helyett zöld **„✔ Megrendelve”** feli
 
 > **English:** the extension can also be used in English (since 1.5) – see [English](#english) below.
 
+## 🛒 Chrome Web Store-csomag (új, 2.4)
+
+A szülők a Chrome Web Store „Nem nyilvános” (Unlisted) listájáról egy kattintással telepítik, fejlesztői mód nélkül, és a frissítéseket automatikusan megkapják.
+
+- **Csomag:** `node tools/build-store.mjs` → `dist/menza-kepek-<verzió>-webstore.zip`. A közös képtár beállítását (Firebase `projectId` + webes `apiKey`) beégeti, így a szülőknek csak a jelszót kell megadniuk. A beállítást a `store/cloud-config.local.json` (gitignore) vagy a `MENZA_FB_PROJECT` / `MENZA_FB_APIKEY` változó adja, a repóba nem kerül.
+- **Listázás, engedély-indoklások, adathasználati űrlap, tesztelési utasítás:** [`store/LISTING.md`](store/LISTING.md); képernyőképek és promóciós kép: `store/*.png`.
+- **Adatvédelmi nyilatkozat:** [`PRIVACY.md`](PRIVACY.md).
+
 ## 🔢 Hány gépen fut? (új, 2.1)
 - **Névtelen gépszámláló:** belépve naponta legfeljebb egyszer a közös tárba kerül egy véletlen gép-azonosító, a
   bővítmény verziója és az utolsó használat napja. Név, e-mail, IP-cím, gyerekadat nem; a Firestore-szabályok más
