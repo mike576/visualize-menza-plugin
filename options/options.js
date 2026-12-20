@@ -37,6 +37,8 @@ $('removePexels').addEventListener('click', async () => {
 });
 
 // ---------- Brave ----------
+// beillesztéskor gyakran bekerül szóköz, sortörés, idézőjel vagy láthatatlan karakter
+const cleanKey = (v) => String(v || '').replace(/[\s\u200B-\u200D\uFEFF"'`]/g, '');
 async function clearAutoCache() {
   // az automatikusan talált képeket újrakeressük a Brave-vel; a kézzel választottak (✓) maradnak
   const { imgCache = {} } = await chrome.storage.local.get('imgCache');
@@ -53,7 +55,7 @@ async function testBrave(key) {
   return true;
 }
 $('saveBrave').addEventListener('click', async () => {
-  const key = $('braveKey').value.trim();
+  const key = cleanKey($('braveKey').value);
   if (!key) { $('braveMsg').textContent = 'Előbb másold be a kulcsot.'; return; }
   const granted = await chrome.permissions.request(BRAVE);
   if (!granted) { $('braveMsg').textContent = 'Engedély nélkül a Brave képkereső nem használható.'; return; }
@@ -64,7 +66,7 @@ $('saveBrave').addEventListener('click', async () => {
   load();
 });
 $('testBrave').addEventListener('click', async () => {
-  const key = $('braveKey').value.trim();
+  const key = cleanKey($('braveKey').value);
   if (!key) { $('braveMsg').textContent = 'Előbb másold be a kulcsot.'; return; }
   if (!(await chrome.permissions.request(BRAVE))) { $('braveMsg').textContent = 'Engedély nélkül nem próbálható ki.'; return; }
   testBrave(key);

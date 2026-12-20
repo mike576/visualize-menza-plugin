@@ -42,6 +42,14 @@ valódi ételfotókat ad (receptoldalak képei), magyar ételnévre is.
   **„csak személyes használatra”** jelölés látszik. Ha a választásfájlt megosztod, ezeket a képcímeket is továbbadod.
 - A beállítások oldalon a **Törlés** gomb eltávolítja a kulcsot és a Chrome-engedélyt is.
 
+**Hibaüzenetek (1.3.1):**
+- *„a kulcsot nem fogadta el (SUBSCRIPTION_TOKEN_INVALID)”*: a Brave a hibás kulcsra **422**-t ad, nem 401-et.
+  Másold be újra a kulcsot (a Brave-dashboardon a teljes *API Key* értéket, ne a kulcs nevét), és nézd meg,
+  hogy a kulcs olyan előfizetéshez tartozik-e, amelyben a **Search** (képkeresés) szerepel.
+- Ha a Brave nem a kulcsot, hanem egy paramétert utasít el (pl. a `country=HU` beállítást), a bővítmény
+  automatikusan `country=ALL`-ra vált nyelvszűrő nélkül, és újrapróbálja.
+- Beillesztéskor a szóközöket, sortöréseket, idézőjeleket és láthatatlan karaktereket a bővítmény kiszűri.
+
 ## Kattintás egy képre (új, 1.1)
 Egy ételképre kattintva **nagy nézet** nyílik:
 - nagyban látszik a kép a forrással, a szerzővel és a licenccel;

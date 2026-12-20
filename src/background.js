@@ -414,17 +414,43 @@ function braveBad(c, a) {
 function braveBest(list, a) {
   return (list || []).find((c) => !braveBad(c, a)) || null;
 }
+let braveLocale = true; // country=HU + search_lang=hu; ha a Brave elutasítja, ALL-ra váltunk
+async function braveFetch(q, key, count, locale) {
+  await braveSlot();
+  const u = new URL('https://api.search.brave.com/res/v1/images/search');
+  const p = { q, safesearch: 'strict', count: String(count || 10), spellcheck: 'false' };
+  Object.assign(p, locale ? { country: 'HU', search_lang: 'hu' } : { country: 'ALL' });
+  u.search = new URLSearchParams(p);
+  return fetch(u, { credentials: 'omit', referrerPolicy: 'no-referrer', headers: { Accept: 'application/json', 'X-Subscription-Token': key } });
+}
+async function braveErr(res) {
+  // a Brave hibaválasza: {"error":{"code":"SUBSCRIPTION_TOKEN_INVALID","detail":"…","meta":{"component":"authentication"}}}
+  const j = await res.json().catch(() => ({}));
+  const e = j.error || {};
+  const code = String(e.code || '');
+  return { code: code || String(res.status), detail: String(e.detail || code || res.status).slice(0, 160), auth: /TOKEN|SUBSCRIPTION|AUTH/i.test(code) || e.meta?.component === 'authentication' };
+}
 async function brave(q, key, count) {
   if (!(await chrome.permissions.contains(BRAVE_ORIGIN))) throw new Error('Brave: nincs engedély');
   if (await blocked(BRAVE_BLOCK_KEY)) throw new Error('Brave szünet (429)');
   const mk = q + '|' + count;
   if (braveMem.has(mk)) return braveMem.get(mk);
-  await braveSlot();
-  const u = new URL('https://api.search.brave.com/res/v1/images/search');
-  u.search = new URLSearchParams({ q, country: 'HU', search_lang: 'hu', safesearch: 'strict', count: String(count || 10), spellcheck: 'false' });
-  const res = await fetch(u, { credentials: 'omit', headers: { Accept: 'application/json', 'X-Subscription-Token': key } });
+  let res = await braveFetch(q, key, count, braveLocale);
+  if (res.status === 422) {
+    const err = await braveErr(res);
+    if (err.auth) throw new Error('Brave: a kulcsot nem fogadta el (' + err.code + '). Ellenőrizd, hogy a teljes kulcsot másoltad-e be, szóköz nélkül.');
+    // nem a kulcs a hiba, hanem egy paraméter (pl. az ország/nyelv nem támogatott) → világszintű keresés nyelvszűrő nélkül
+    if (braveLocale) {
+      braveLocale = false;
+      res = await braveFetch(q, key, count, false);
+      if (res.status === 422) throw new Error('Brave 422: ' + (await braveErr(res)).detail);
+    } else throw new Error('Brave 422: ' + err.detail);
+  }
   if (res.status === 429) throw new Error('Brave 429, szünet ' + (await block(BRAVE_BLOCK_KEY, res, 60)) + ' mp');
-  if (res.status === 401 || res.status === 403) throw new Error('Brave: hibás vagy lejárt kulcs (' + res.status + ')');
+  if (res.status === 401 || res.status === 403) {
+    const err = await braveErr(res);
+    throw new Error('Brave: a kulcs nem használható (' + res.status + (err.code ? ', ' + err.code : '') + ')');
+  }
   if (!res.ok) throw new Error('Brave ' + res.status);
   const data = await res.json();
   if (data?.extra?.might_be_offensive) return [];
