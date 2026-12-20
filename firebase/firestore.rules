@@ -5,8 +5,8 @@ rules_version = '2';
 // 2.1-től: névtelen gépszámláló a „devices” gyűjteményben (lent).
 service cloud.firestore {
   match /databases/{database}/documents {
-    function parentEmail() { return 'szulo@menza-kepek.example.com'; }
-    function adminEmail() { return 'admin@menza-kepek.example.com'; }
+    function parentEmail() { return 'menza-szulo@tsw-ai.hu'; }
+    function adminEmail() { return 'menza-admin@tsw-ai.hu'; }
     function isAdmin() { return request.auth != null && request.auth.token.email == adminEmail(); }
     function isMember() { return request.auth != null && (request.auth.token.email == parentEmail() || isAdmin()); }
 

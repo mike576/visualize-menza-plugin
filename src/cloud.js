@@ -7,8 +7,8 @@
   const DEFAULTS = {
     projectId: '',
     apiKey: '',
-    parentEmail: 'szulo@menza-kepek.example.com',
-    adminEmail: 'admin@menza-kepek.example.com',
+    parentEmail: 'menza-szulo@tsw-ai.hu',
+    adminEmail: 'menza-admin@tsw-ai.hu',
   };
   const AUTH_KEY = 'cloudAuth'; // { refreshToken, role: 'parent'|'admin', uid }
   const CFG_KEY = 'cloudConfig'; // osztálykódból betöltött beállítás (ha a csomagba nincs beégetve)

@@ -47,11 +47,11 @@ const B = (b) => ({ booleanValue: b });
 
 (async () => {
   // fiókok: szülő (közös osztályjelszó), admin, és egy idegen
-  for (const [e, p] of [['szulo@menza-kepek.example.com', 'osztaly-jelszo-1'], ['admin@menza-kepek.example.com', 'admin-jelszo-1'], ['idegen@example.com', 'idegen-jelszo']]) {
+  for (const [e, p] of [['menza-szulo@tsw-ai.hu', 'osztaly-jelszo-1'], ['menza-admin@tsw-ai.hu', 'admin-jelszo-1'], ['idegen@example.com', 'idegen-jelszo']]) {
     const r = await signUp(e, p);
     assert.strictEqual(r.status, 200, 'signUp ' + e + ' ' + JSON.stringify(r.json));
   }
-  const code = require('../src/cloud.js').encodeCode({ projectId: PROJECT, apiKey: KEY, parentEmail: 'szulo@menza-kepek.example.com', adminEmail: 'admin@menza-kepek.example.com' });
+  const code = require('../src/cloud.js').encodeCode({ projectId: PROJECT, apiKey: KEY, parentEmail: 'menza-szulo@tsw-ai.hu', adminEmail: 'menza-admin@tsw-ai.hu' });
 
   // ---- 1. szülő gépe ----
   const A = client();
@@ -117,7 +117,7 @@ const B = (b) => ({ booleanValue: b });
   assert.strictEqual((await c.get(k1)).locked, true);
   await assert.rejects(c.put(k1, 'Csurgatott tésztaleves', img2), (e) => e.kind === 'locked');
   // szabályszintű próbák nyers REST-hívással
-  const tokP = (await post(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${KEY}`, { email: 'szulo@menza-kepek.example.com', password: 'osztaly-jelszo-1', returnSecureToken: true })).json.idToken;
+  const tokP = (await post(`${AUTH}/identitytoolkit.googleapis.com/v1/accounts:signInWithPassword?key=${KEY}`, { email: 'menza-szulo@tsw-ai.hu', password: 'osztaly-jelszo-1', returnSecureToken: true })).json.idToken;
   const id1 = c.docId(k1);
   const base = { name: S('Csurgatott tésztaleves'), thumb: S(img2.thumb), locked: B(false), deleted: B(false) };
   assert.strictEqual((await rawWrite(tokP, id1, base)).status, 403, 'zárolt kép felülírása tiltott');

@@ -2,7 +2,7 @@
 const assert = require('assert');
 global.chrome = { storage: { local: { get: async () => ({}), set: async () => {}, remove: async () => {} } } };
 const C = require('../src/cloud.js');
-const cfg = { projectId: 'menza-kepek-12ab3', apiKey: 'test-web-key-0123456789abcdefghijklmn', parentEmail: 'szulo@menza-kepek.example.com', adminEmail: 'admin@menza-kepek.example.com' };
+const cfg = { projectId: 'menza-kepek-12ab3', apiKey: 'test-web-key-0123456789abcdefghijklmn', parentEmail: 'menza-szulo@tsw-ai.hu', adminEmail: 'menza-admin@tsw-ai.hu' };
 const code = C.encodeCode(cfg);
 assert.ok(code.startsWith('MK1.'));
 assert.deepStrictEqual(C.decodeCode(code), cfg);

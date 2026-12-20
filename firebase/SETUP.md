@@ -14,9 +14,11 @@ Saját szervert nem üzemeltetünk. A tárhelybe csak ételnév + kép-link + fo
    írd be a bal felső **Search for products** mezőbe: `Authentication`.)
 2. **Sign-in method** fül → **Email/Password** → *Enable* → Save. (A „passwordless” maradjon kikapcsolva.)
 3. **Users** fül → **Add user**, két fiók:
-   - `szulo@menza-kepek.example.com` – jelszó: a **közös osztályjelszó** (ezt kapják meg a szülők);
-   - `admin@menza-kepek.example.com` – jelszó: a **saját admin jelszavad** (ezt ne add tovább).
-   Az e-mail-címek nem valódiak, nem megy rájuk levél; a bővítmény és a szabályok ezeket a neveket várják.
+   - `menza-szulo@tsw-ai.hu` – jelszó: a **közös osztályjelszó** (ezt kapják meg a szülők);
+   - `menza-admin@tsw-ai.hu` – jelszó: a **saját admin jelszavad** (ezt ne add tovább).
+   Pontosan ezeket a címeket írd be: a bővítmény és a szabályok ezeket várják. A Firebase nem küld rájuk levelet,
+   és belépéshez nem kell, hogy létező postafiók legyen. Ha a tsw-ai.hu alatt álnévként (alias) létrehozod őket a
+   saját fiókodra, akkor a Firebase „elfelejtett jelszó” levele is hozzád érkezik.
 4. **Settings** fül → **User actions** → vedd ki a pipát az **Enable create (sign-up)** elől → Save.
    Így idegen nem tud magának fiókot nyitni (a szabályok amúgy is csak a két fióknak engednek bármit).
 
