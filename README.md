@@ -3,7 +3,7 @@
 Az e-menza rendelőoldalán (`https://*.e-menza.hu`) amikor a diák egy nap **„A”** vagy **„B”** gombja fölé viszi az egeret,
 a menü-tooltip **alatt** megjelenik egy barátságos panel:
 
-- fejlécben az **Orchidea logó**, a nap (pl. `01-04 H`) és egy nagy, színes **A** (kék) / **B** (narancs) jelvény,
+- fejlécben egy **orchidea-jel** (saját rajz, ívekből – `assets/logo.svg`), a nap (pl. `01-04 H`) és egy nagy, színes **A** (kék) / **B** (narancs) jelvény,
   amelyből látszik, melyik menü fölött áll az egér;
 - alatta az ételek **négyzetes képrácsban**, a nevükkel;
 - minden kép alatt **„ℹ️ forrás”** link, a **szerző** és a **licenc**; a 🚫 gombbal rossz kép helyett újat lehet kérni.
@@ -14,7 +14,33 @@ a menü-tooltip **alatt** megjelenik egy barátságos panel:
 3. **Kicsomagolt bővítmény betöltése** → válaszd ki a mappát (amiben a `manifest.json` van).
 4. Nyisd meg az e-menza oldalt, a rendelésnél vidd az egeret egy „A”/„B” gomb fölé.
 
-A bővítmény ikonjára kattintva nyílnak a beállítások (online keresés ki/be, opcionális Pexels-kulcs, gyorsítótár törlése).
+A bővítmény ikonjára kattintva nyílnak a beállítások (online keresés ki/be, Brave Search- és Pexels-kulcs, gyorsítótár törlése).
+
+## Brave Search képkereső (új, 1.3) – ajánlott
+A szabad képtárakban sok magyar menzaételről nincs fotó. A **Brave Search Image API** a Google-höz hasonló,
+valódi ételfotókat ad (receptoldalak képei), magyar ételnévre is.
+
+**A kulcs beállítása:**
+1. Kattints a bővítmény ikonjára (🧩 → *Menza Képek*) → megnyílik a **beállítások** oldal.
+2. A **„Brave Search képkereső”** részben másold be a kulcsot
+   ([api-dashboard.search.brave.com → API Keys](https://api-dashboard.search.brave.com/app/keys)).
+3. **Mentés** → a Chrome engedélyt kér az `api.search.brave.com` eléréséhez → **Engedélyezés**.
+4. A bővítmény lefuttat egy próbakeresést („paradicsomleves”), és megmutatja az első képet. Ha ez megjelenik, a kulcs működik.
+5. Töltsd újra az e-menza oldalt (F5). Mentéskor a korábban automatikusan talált képek törlődnek, így újra keres
+   (a kézzel választott ✓ képek megmaradnak).
+
+**Hogyan működik:**
+- A kulcs **csak a gépen** (`chrome.storage.local`) tárolódik; a repóba, a zip-be és máshová nem kerül.
+- A Brave felé csak a keresőszó megy (a magyar ételnév kísérő nélkül, pl. „temesvári csirketokány”),
+  `country=HU`, `search_lang=hu`, `safesearch=strict`. Cookie nem megy.
+- A képek a Brave saját képproxyján (`imgs.search.brave.com`) át töltődnek, így a receptoldal nem látja a diák gépét.
+- A Brave sorrendjét tartjuk meg; csak a gyerekvédelmi / nem-étel szűrőn fennakadó és a `confidence: low` találatokat dobjuk el.
+- Egy étel első keresése 1 lekérdezés, a képválasztó megnyitása +1. Utána a gépen megjegyzett kép jelenik meg,
+  így a visszatérő ételek miatt havonta jellemzően néhány tucat lekérdezés fogy. Kérések között min. 1,1 mp szünet,
+  HTTP 429 esetén a bővítmény a megadott ideig szünetel, és a szabad képtárakban keres.
+- A Brave-képek receptoldalak fotói, szerzői jog védi őket: a kártyán a forrásoldal neve és
+  **„csak személyes használatra”** jelölés látszik. Ha a választásfájlt megosztod, ezeket a képcímeket is továbbadod.
+- A beállítások oldalon a **Törlés** gomb eltávolítja a kulcsot és a Chrome-engedélyt is.
 
 ## Kattintás egy képre (új, 1.1)
 Egy ételképre kattintva **nagy nézet** nyílik:
@@ -65,6 +91,7 @@ a „tészta” egy tésztagép, a „csirke” egy egész sült csirke képe vo
 1. **Helyi gyorsítótár** (`chrome.storage.local`) – a kézzel választott kép mindig elsőbbséget kap.
 2. **Beépített szótár** – gyakori menzaételek ellenőrzött Commons-képei. Csak akkor használja,
    ha a szótári szó az étel nagy részét lefedi (a „kakaó” bejegyzés nem kerül a „kakaós csigához”).
+   - **2b. Brave Search** – csak ha meg van adva a kulcs (lásd fent). Ha talál, a többi forrás nem fut.
 3. **Openverse API** – kulcs nélkül, max. 1 kérés/mp, `mature=false`, csak az első kifejezésre
    (a névtelen kvóta kb. 10 keresés/nap/IP).
 4. **Wikimedia Commons fájlkeresés** + **magyar Wikipédia** – kulcs nélkül, kérések között min. 0,7 mp szünet;
@@ -79,9 +106,9 @@ Ha nem érhető el, a bővítmény fordítás nélkül működik.
 ## Adatvédelem (kiskorú felhasználók)
 - Nincs saját szerver, nincs analitika, nincs reklám, nincs fiók.
 - Az oldalról **csak a menü-tooltip szövegét** olvassa; nevet, felhasználói adatot, űrlapot nem.
-- Kifelé csak az **étel neve** megy (Openverse / Wikipédia / opcionálisan Pexels). Cookie nem megy (`credentials: 'omit'`).
+- Kifelé csak az **étel neve** megy (Openverse / Wikipédia / opcionálisan Brave Search és Pexels). Cookie nem megy (`credentials: 'omit'`).
 - A képek `referrerpolicy="no-referrer"`-rel töltődnek, így az iskola oldalának címe sem jut el a képszolgáltatóhoz.
-- Engedélyek: `storage`, host: `api.openverse.org`, `commons.wikimedia.org`, `hu.wikipedia.org`; opcionális: `api.pexels.com`.
+- Engedélyek: `storage`, host: `api.openverse.org`, `commons.wikimedia.org`, `hu.wikipedia.org`; opcionális: `api.search.brave.com`, `api.pexels.com` (csak kulcs megadásakor kéri).
   A content script csak a `https://*.e-menza.hu/*` oldalakon fut.
 - Nincs Google Képkereső vagy egyéb scraping. A „Keresés a Google Képekben” gomb csak egy link, amelyet a
   felhasználó maga nyit meg; ilyenkor az étel neve a Google-hoz kerül, mint bármely saját keresésnél.
@@ -92,6 +119,8 @@ Ha nem érhető el, a bővítmény fordítás nélkül működik.
   a gyorsítótár miatt ez a gyakorlatban kevés kérést jelent.
 - A valódi e-menza oldal DOM-ját bejelentkezés nélkül nem láttam; a felismerés két módot kezel
   (GWT-popup tooltip és natív `title` attribútum), és a képernyőképek alapján épített mock oldalon tesztelve működik.
+- A logó (`assets/logo.svg`, `assets/logo.png`, `icons/`) saját rajz: ívekből szerkesztett orchidea, a repó AGPL-3.0 licence alá tartozik.
+  Nem az iskola hivatalos jele.
 
 ## Fejlesztés / teszt
 - `node test/parse.test.js` – a tooltip-szöveg feldolgozásának tesztjei (a 3 valódi képernyőkép szövegével).

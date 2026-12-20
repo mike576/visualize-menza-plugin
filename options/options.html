@@ -22,7 +22,7 @@
 <section>
   <h2>Adatvédelem</h2>
   <p class="small">A bővítmény nem gyűjt és nem küld személyes adatot. A képkereséshez csak az étel neve
-  (pl. „paradicsomleves”) (vagy annak angol keresőkifejezése, pl. „broccoli cream soup”) megy ki az Openverse / Wikimedia Commons / Wikipédia / (opcionálisan) Pexels felé. Nincs saját szerver,
+  (pl. „paradicsomleves”) (vagy annak angol keresőkifejezése, pl. „broccoli cream soup”) megy ki az Openverse / Wikimedia Commons / Wikipédia / (opcionálisan) Brave Search és Pexels felé. Nincs saját szerver,
   nincs statisztika, nincs reklám. A megtalált képek címét csak ezen a gépen tároljuk.</p>
 </section>
 
@@ -30,6 +30,21 @@
   <h2>Online képkeresés</h2>
   <label><input type="checkbox" id="useOnline"> Keressen képet az interneten (Openverse, Wikimedia Commons, Wikipédia), ha a beépített szótárban nincs</label>
   <p class="small">Kikapcsolva csak a beépített szótár képei jelennek meg.</p>
+</section>
+
+<section id="braveSection">
+  <h2>Brave Search képkereső (ajánlott, saját kulccsal)</h2>
+  <p class="small">A Google-höz hasonló, valódi ételfotókat ad (receptoldalak képei). Másold ide a Brave Search API-kulcsodat
+  (<a href="https://api-dashboard.search.brave.com/app/keys" target="_blank" rel="noopener">api-dashboard.search.brave.com → API Keys</a>),
+  majd nyomd meg a <b>Mentés</b> gombot. A Chrome ekkor engedélyt kér az <code>api.search.brave.com</code> eléréséhez – ezt engedélyezd.</p>
+  <p class="small">A kulcs csak ezen a gépen tárolódik, sehová máshová nem kerül. A Brave felé csak az étel neve megy (pl. „rakott kelkáposzta”).
+  A Brave-képek a receptoldalak fotói, ezért „csak személyes használatra” jelölést kapnak.
+  Egy étel első keresése 1 lekérdezés; utána a gépen megjegyzett kép jelenik meg, így havonta jellemzően néhány tucat lekérdezés fogy.</p>
+  <input type="password" id="braveKey" placeholder="Brave Search API-kulcs" autocomplete="off">
+  <button id="saveBrave">Mentés</button> <button id="testBrave" class="secondary">Kulcs kipróbálása</button>
+  <button id="removeBrave" class="secondary">Törlés</button>
+  <div id="braveMsg" class="small"></div>
+  <img id="braveImg" alt="" style="display:none;max-width:160px;border-radius:10px;margin-top:8px">
 </section>
 
 <section>

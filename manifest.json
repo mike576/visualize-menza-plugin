@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "Menza Képek – Orchidea",
   "short_name": "Menza Képek",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "description": "Képekkel mutatja az e-menza ebédmenüjét a diákoknak. Nincs saját szerver, nincs adatgyűjtés.",
   "icons": {
     "16": "icons/icon16.png",
@@ -18,6 +18,7 @@
     "https://hu.wikipedia.org/*"
   ],
   "optional_host_permissions": [
+    "https://api.search.brave.com/*",
     "https://api.pexels.com/*"
   ],
   "background": {

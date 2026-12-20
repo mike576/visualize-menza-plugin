@@ -13,7 +13,7 @@ const APPROX_TTL_MS = 3 * 24 * 3600 * 1000; // "hasonló kép" 3 nap múlva újr
 const MAX_CACHE = 3000;
 const SAFE_LICENSES = /^(cc0|pdm|by|by-sa|by-nd|by-nc|by-nc-sa|by-nc-nd)$/i;
 const COMMONS_LICENSE = /^(cc0|cc[ -]?by|public domain|pd\b|pdm)/i;
-const API_HEADERS = { 'Api-User-Agent': 'MenzaKepek-ChromeExtension/1.1' }; // általános, személyes adat nélkül
+const API_HEADERS = { 'Api-User-Agent': 'MenzaKepek-ChromeExtension/1.3' }; // általános, személyes adat nélkül
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 
@@ -27,6 +27,7 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     case 'clearCache': return reply(chrome.storage.local.remove([CACHE_KEY]).then(() => { cacheMem = {}; return true; }));
     case 'exportPicks': return reply(exportPicks());
     case 'importPicks': return reply(importPicks(msg.data));
+    case 'braveTest': return reply(braveTest(msg.key).catch((e) => ({ ok: false, error: String(e.message || e) })));
     default: return false;
   }
 });
@@ -101,8 +102,8 @@ async function importPicks(data) {
   return n;
 }
 async function getSettings() {
-  const s = await chrome.storage.local.get(['pexelsKey', 'useOnline']);
-  return { pexelsKey: s.pexelsKey || '', useOnline: s.useOnline !== false };
+  const s = await chrome.storage.local.get(['pexelsKey', 'braveKey', 'useOnline']);
+  return { pexelsKey: s.pexelsKey || '', braveKey: s.braveKey || '', useOnline: s.useOnline !== false };
 }
 
 // ---------- fő keresés ----------
@@ -148,6 +149,18 @@ async function doLookup(key, name, en) {
     }
     return best && best.sc.good;
   };
+
+  if (settings.useOnline && settings.braveKey) {
+    // 2b. Brave Search képkereső (saját kulccsal) – a Google-höz hasonló, valódi ételfotók.
+    //     A magyar ételnevet keressük (kísérő nélkül), a Brave saját sorrendjében.
+    const r = await safe(() => brave(braveQuery(name, a), settings.braveKey, 10), errors);
+    const top = braveBest(r, a);
+    if (top) {
+      const out = { ...pickFields(top), via: 'Brave' };
+      await putCache(key, out);
+      return out;
+    }
+  }
 
   if (settings.useOnline) {
     const qs = a.queries.slice(0, 4);
@@ -197,13 +210,25 @@ async function candidates(name, en, q) {
       out.push({ ...pickFields(c), via: c.via, score: custom ? sc.score + 100 - out.length : sc.score });
     }
   };
+  // Brave: a saját sorrendjét tartjuk meg (az a jó), csak a nyilvánvalóan rossz képeket dobjuk ki
+  const addBrave = (list, an, base) => {
+    (list || []).forEach((c, i) => {
+      if (!c.thumb || seen.has(c.thumb) || banned.has(c.thumb) || braveBad(c, an)) return;
+      seen.add(c.thumb);
+      out.push({ ...pickFields(c), via: c.via, score: base - i });
+    });
+  };
+  const { braveKey, useOnline } = await getSettings();
+  const useBrave = useOnline && braveKey;
   if (q && q.trim()) {
     const qq = q.trim().slice(0, 80);
     const qa = analyze(qq);
+    if (useBrave) addBrave(await safe(() => brave(qq, braveKey, 20)), qa, 200);
     add(await safe(() => commons(qq, 16)), true);
     if (qa.queries[0] && qa.queries[0] !== qq) add(await safe(() => commons(qa.queries[0], 12)), true);
   } else {
     const k = normalize(name);
+    if (useBrave) addBrave(await safe(() => brave(braveQuery(name, a), braveKey, 20)), a, 50);
     const d = dictMatch(k, a);
     if (d) add([{ ...d, text: d.matched + ' ' + a.type }]);
     for (const qq of a.queries.slice(0, 3)) add(await safe(() => commons(qq, 12)));
@@ -364,6 +389,70 @@ async function wikipedia(name) {
     const it = fp && commonsItem(fp, p.title);
     return it && { ...it, source: 'Wikipédia: ' + p.title, via: 'Wikipédia' };
   }).filter(Boolean);
+}
+
+// ---------- Brave Search képkereső (opcionális, saját kulccsal) ----------
+// https://api-dashboard.search.brave.com/app/documentation/image-search/get-started
+// Kifelé csak a keresőszó (ételnév) megy; a kulcs csak ezen a gépen, a chrome.storage-ban van.
+const BRAVE_ORIGIN = { origins: ['https://api.search.brave.com/*'] };
+const BRAVE_BLOCK_KEY = 'braveBlockedUntil';
+const braveSlot = limiter(1100); // az ingyenes/alap csomag 1 kérés/mp
+const braveMem = new Map(); // ugyanarra a szóra egy munkameneten belül nem kérdezünk újra
+function braveQuery(name, a) {
+  // „Temesvári csirketokány bulgurral” → „temesvári csirketokány” (a kísérő elvinné a találatot)
+  const words = String(name).trim().split(/\s+/);
+  // -val/-vel és hasonult alakjai: bulgurral, csirkehússal, rizzsel
+  const main = words.filter((w) => !(/(v[ae]l|([bcdfghjklmnprstvz])\2[ae]l|zzsel|ccsel|ssz[ae]l)$/i.test(w) && w.length > 5));
+  // ha a kísérő nélkül csak egy rövid jelző maradna („Párolt rizzsel”), a teljes nevet keressük
+  const okMain = main.length >= 2 || (main.length === 1 && main[0].length >= 8);
+  return (okMain ? main : words).join(' ').toLowerCase().slice(0, 100);
+}
+function braveBad(c, a) {
+  const sc = score(c.text, a);
+  return sc.bad || c.confidence === 'low';
+}
+function braveBest(list, a) {
+  return (list || []).find((c) => !braveBad(c, a)) || null;
+}
+async function brave(q, key, count) {
+  if (!(await chrome.permissions.contains(BRAVE_ORIGIN))) throw new Error('Brave: nincs engedély');
+  if (await blocked(BRAVE_BLOCK_KEY)) throw new Error('Brave szünet (429)');
+  const mk = q + '|' + count;
+  if (braveMem.has(mk)) return braveMem.get(mk);
+  await braveSlot();
+  const u = new URL('https://api.search.brave.com/res/v1/images/search');
+  u.search = new URLSearchParams({ q, country: 'HU', search_lang: 'hu', safesearch: 'strict', count: String(count || 10), spellcheck: 'false' });
+  const res = await fetch(u, { credentials: 'omit', headers: { Accept: 'application/json', 'X-Subscription-Token': key } });
+  if (res.status === 429) throw new Error('Brave 429, szünet ' + (await block(BRAVE_BLOCK_KEY, res, 60)) + ' mp');
+  if (res.status === 401 || res.status === 403) throw new Error('Brave: hibás vagy lejárt kulcs (' + res.status + ')');
+  if (!res.ok) throw new Error('Brave ' + res.status);
+  const data = await res.json();
+  if (data?.extra?.might_be_offensive) return [];
+  const list = (data.results || [])
+    .filter((it) => /^https:\/\//.test(it.thumbnail?.src || ''))
+    .map((it) => {
+      const host = it.meta_url?.hostname || it.source || '';
+      return {
+        thumb: it.thumbnail.src, // a Brave saját proxyján át (imgs.search.brave.com) – a forrásoldal nem látja a gyereket
+        big: it.thumbnail.src,
+        page: /^https?:\/\//.test(it.url || '') ? it.url : '',
+        author: host || 'ismeretlen',
+        license: 'csak személyes használatra',
+        licenseUrl: '',
+        source: 'Brave képkeresés: ' + (host || 'ismeretlen oldal'),
+        via: 'Brave',
+        confidence: it.confidence,
+        text: (it.title || '') + ' ' + q,
+      };
+    });
+  braveMem.set(mk, list);
+  if (braveMem.size > 200) braveMem.delete(braveMem.keys().next().value);
+  return list;
+}
+async function braveTest(key) {
+  // a beállítások oldal „Kulcs kipróbálása” gombja – egy ártalmatlan próbakeresés
+  const r = await brave('paradicsomleves', key, 3);
+  return { ok: true, n: r.length, thumb: r[0]?.thumb || '' };
 }
 
 // ---------- Pexels (opcionális) ----------

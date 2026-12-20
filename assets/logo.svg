@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="120" height="120">
+  <title>Menza Képek – orchidea</title>
+  <g fill="none" stroke-linecap="round" stroke-linejoin="round">
+    <!-- felső csészelevél -->
+    <path d="M60 52 C48 40 48 22 60 10 C72 22 72 40 60 52 Z" stroke="#7b2f9e" stroke-width="6"/>
+    <!-- két nagy, kerek szirom -->
+    <path d="M56 58 C44 38 22 30 10 40 C8 58 30 70 56 62" stroke="#7b2f9e" stroke-width="6"/>
+    <path d="M64 58 C76 38 98 30 110 40 C112 58 90 70 64 62" stroke="#7b2f9e" stroke-width="6"/>
+    <!-- két alsó csészelevél -->
+    <path d="M55 68 C44 76 36 92 38 108 C52 100 58 84 57 70" stroke="#7b2f9e" stroke-width="6"/>
+    <path d="M65 68 C76 76 84 92 82 108 C68 100 62 84 63 70" stroke="#7b2f9e" stroke-width="6"/>
+    <!-- mézajak (ívelt ajak) -->
+    <path d="M49 69 C47 86 73 86 71 69 C66 76 54 76 49 69 Z" fill="#d6337f" stroke="#d6337f" stroke-width="3"/>
+    <!-- belső ívek a szirmokon -->
+    <path d="M50 54 C40 46 28 44 20 46" stroke="#b56fd4" stroke-width="3"/>
+    <path d="M70 54 C80 46 92 44 100 46" stroke="#b56fd4" stroke-width="3"/>
+  </g>
+  <circle cx="60" cy="63" r="4.5" fill="#f2b632"/>
+</svg>
