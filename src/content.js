@@ -5,7 +5,7 @@
   if (window.__menzaKepek) return;
   window.__menzaKepek = true;
 
-  const { parseMenuText, looksLikeMenu } = self.MenzaParse;
+  const { parseMenuText, parseStatus, looksLikeMenu } = self.MenzaParse;
   const { t: T, data: D } = self.MenzaI18n;
   // nyelvváltáskor (beállítások) a nyitott panel azonnal újrarajzolódik
   self.MenzaI18n.init(() => { shown.key = null; if (current && host && host.style.display !== 'none') detect(); });
@@ -28,6 +28,42 @@
       if (t.length > 3) break;
     }
     return null;
+  }
+
+  // Megrendelt (vagy lezárt) nap: nincs A/B gomb, csak egy üres színes sáv a dátum alatt,
+  // és a menü-tooltip erre a sávra mutatva jelenik meg.
+  function findDayBar(target) {
+    let el = target instanceof Element ? target : target?.parentElement;
+    for (let i = 0; el && i < 3; i++, el = el.parentElement) {
+      if (host && (el === host || host.contains(el))) return null;
+      if (el === document.body || el === document.documentElement) return null;
+      const t = (el.textContent || '').trim();
+      if (t.length > 3) return null;
+      const r = el.getBoundingClientRect();
+      if (!r.width || !r.height || r.width > 220 || r.height > 90) continue;
+      const date = dateAbove(el, r);
+      if (date) return { el, letter: null, date };
+    }
+    return null;
+  }
+
+  // Dátumfelirat (pl. "01-04 H") közvetlenül az elem fölött, ugyanabban az oszlopban.
+  function dateAbove(el, r) {
+    const scope = el.closest('.rendelesWizzard, .selectDays, .gwt-PopupPanel, .gwt-DialogBox') || document.body;
+    const cx = r.left + r.width / 2;
+    let best = null, bestD = Infinity;
+    for (const d of scope.querySelectorAll('div, span, td, th, label')) {
+      if (d.childElementCount > 0) continue;
+      const t = (d.textContent || '').trim();
+      if (!DATE_RE.test(t)) continue;
+      const dr = d.getBoundingClientRect();
+      if (!dr.width || dr.bottom > r.top + 4 || r.top - dr.bottom > 140) continue;
+      const dc = dr.left + dr.width / 2;
+      if (Math.abs(dc - cx) > Math.max(r.width, dr.width) / 2 + 6) continue;
+      const dist = r.top - dr.bottom;
+      if (dist < bestD) { bestD = dist; best = t; }
+    }
+    return best;
   }
 
   function findDateLabel(cellEl) {
@@ -102,6 +138,7 @@
     const groups = parseMenuText(text);
     if (!groups.length) return;
     if (!current.date) current.date = findDateLabel(current.el);
+    current.status = parseStatus(text);
     showPanel(groups, anchorRect, current, text);
   }
 
@@ -112,11 +149,11 @@
 
   document.addEventListener('mouseover', (e) => {
     if (host && host.contains(e.target)) return;
-    const cell = findChoiceCell(e.target);
+    const cell = findChoiceCell(e.target) || findDayBar(e.target);
     if (!cell) return;
     clearTimeout(hideTimer);
     if (!current || current.el !== cell.el) {
-      current = { ...cell, date: null };
+      current = { date: null, ...cell };
       scheduleDetect();
     }
   }, true);
@@ -244,7 +281,7 @@
 
   function showPanel(groups, anchorRect, cell, text) {
     ensurePanel();
-    const key = (cell.date || '') + '|' + cell.letter + '|' + text;
+    const key = (cell.date || '') + '|' + (cell.letter || '-') + '|' + text;
     if (Date.now() - resultsAt > 120000) shown.key = null;
     if (shown.key !== key) {
       shown.key = key;
@@ -286,9 +323,18 @@
     logo.alt = 'Orchidea';
     const title = el('div', 'title');
     title.append(el('div', 'brand', T('brand')), el('div', 'date', cell.date ? self.MenzaI18n.day(cell.date) : T('today')));
-    const badge = el('div', 'badge badge-' + cell.letter);
-    badge.append(el('span', 'letter', cell.letter), el('span', 'blabel', T('menuWord')));
-    badge.title = T('badgeTitle', cell.letter);
+    let badge;
+    if (cell.letter) {
+      badge = el('div', 'badge badge-' + cell.letter);
+      badge.append(el('span', 'letter', cell.letter), el('span', 'blabel', T('menuWord')));
+      badge.title = T('badgeTitle', cell.letter);
+    } else {
+      // megrendelt nap: nincs A/B – helyette a rendelés állapota
+      const ordered = /megrendel|rendelve/i.test(cell.status || '');
+      badge = el('div', 'badge badge-day' + (ordered ? ' badge-ordered' : ''));
+      badge.append(el('span', 'blabel', ordered ? T('orderedBadge') : T('menuWord')));
+      if (cell.status) badge.title = T('statusTitle', D(cell.status));
+    }
     head.append(logo, title, badge);
     warnEl = el('div', 'warn');
     warnEl.hidden = true;
@@ -703,6 +749,9 @@
   .badge .blabel { font-size: 12px; opacity: .95; }
   .badge-A { background: #2f8fe0; }
   .badge-B { background: #f28c1c; }
+  .badge-day { background: #8a7a99; align-items: center; padding: 6px 12px; }
+  .badge-day .blabel { font-size: 14px; font-weight: 800; opacity: 1; }
+  .badge-ordered { background: #2e9e3f; }
   .meal { font-weight: 700; font-size: 13px; color: #7b2f9e; margin: 6px 0 4px; }
   .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 10px; }
   .card { margin: 0; background: #faf5fd; border-radius: 14px; padding: 6px; display: flex; flex-direction: column; }

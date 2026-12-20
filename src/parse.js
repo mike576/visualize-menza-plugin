@@ -4,6 +4,9 @@
   const MEAL_LABELS = ['Reggeli', 'Tízórai', 'Ebéd', 'Uzsonna', 'Vacsora'];
   const MEAL_RE = new RegExp('(' + MEAL_LABELS.join('|') + ')\\s*:', 'g');
   const STOP_RE = /(Összetevők|Allergének|Tápérték)/i;
+  // Megrendelt napokon a tooltip első sora végén állapot áll: "… Félbarna kenyér [1] - megrendelt, kifizetett".
+  const STATUS_WORDS = 'megrendel|rendelve|lemond|kifizet|fizetett|befizet|nem rendelt|rendelhető|nincs rendel|törölve|módosít';
+  const STATUS_RE = new RegExp('\\s[-–—]\\s*((?:' + STATUS_WORDS + ')[^\\n]*)', 'i');
 
   /** Elválasztja a vesszővel tagolt ételeket, a [..] és (..) zárójeleken belüli vesszőket figyelmen kívül hagyva. */
   function splitItems(s) {
@@ -34,6 +37,7 @@
     let body = String(text).replace(/\u00a0/g, ' ');
     const stop = body.search(STOP_RE);
     if (stop >= 0) body = body.slice(0, stop);
+    body = body.replace(new RegExp(STATUS_RE.source, 'gi'), '');
     const marks = [];
     let m;
     MEAL_RE.lastIndex = 0;
@@ -49,6 +53,13 @@
     return result;
   }
 
+  /** A tooltipben lévő rendelési állapot ("megrendelt, kifizetett"), vagy null. */
+  function parseStatus(text) {
+    if (!text) return null;
+    const m = String(text).replace(/\u00a0/g, ' ').match(STATUS_RE);
+    return m ? m[1].trim() : null;
+  }
+
   function looksLikeMenu(text) {
     if (!text) return false;
     MEAL_RE.lastIndex = 0;
@@ -60,7 +71,7 @@
     return cleanName(String(s)).toLowerCase().replace(/[„"'’]/g, '').replace(/\s+/g, ' ').trim();
   }
 
-  const api = { parseMenuText, looksLikeMenu, cleanName, splitItems, normalize, MEAL_LABELS };
+  const api = { parseMenuText, parseStatus, looksLikeMenu, cleanName, splitItems, normalize, MEAL_LABELS };
   root.MenzaParse = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

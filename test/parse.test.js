@@ -18,3 +18,10 @@ assert.deepStrictEqual(multi[1].items, ['Gulyásleves', 'Palacsinta']);
 assert.ok(!P.looksLikeMenu('Tóth Flóra')); assert.ok(P.looksLikeMenu('Ebéd: x'));
 assert.strictEqual(P.normalize('  Paprikásburgonya (6) '), 'paprikásburgonya');
 console.log('parse tests OK');
+// megrendelt nap: nincs A/B, a sor végén állapot áll (képernyőkép, 2026-12-20)
+const ordered = 'Ebéd: Paradicsomleves betűtésztával [1,3,9], Paprikásburgonya (6), Savanyúság (12), Félbarna kenyér\n[1] - megrendelt, kifizetett\nÖsszetevők, tápértékek:\nAllergének:';
+assert.deepStrictEqual(P.parseMenuText(ordered)[0].items, ['Paradicsomleves betűtésztával', 'Paprikásburgonya', 'Savanyúság', 'Félbarna kenyér']);
+assert.strictEqual(P.parseStatus(ordered), 'megrendelt, kifizetett');
+assert.strictEqual(P.parseStatus(cases[0][0]), null);
+assert.deepStrictEqual(P.parseMenuText('Ebéd: Gulyásleves [1] – lemondva\nÖsszetevők:')[0].items, ['Gulyásleves']);
+console.log('ordered-day parse OK');

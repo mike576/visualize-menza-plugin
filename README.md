@@ -8,6 +8,10 @@ a menü-tooltip **alatt** megjelenik egy barátságos panel:
 - alatta az ételek **négyzetes képrácsban**, a nevükkel;
 - minden kép alatt **„ℹ️ forrás”** link, a **szerző** és a **licenc**; a 🚫 gombbal rossz kép helyett újat lehet kérni.
 
+**Megrendelt napok (2.3):** ha a nap már meg van rendelve, nincs „A”/„B” gomb, csak egy színes sáv. Erre mutatva is
+megjelenik a panel; az A/B jelvény helyett zöld **„✔ Megrendelve”** felirat látszik (angolul „✔ Ordered”), a tooltip
+„- megrendelt, kifizetett” állapota pedig nem kerül az ételnevek közé.
+
 > **English:** the extension can also be used in English (since 1.5) – see [English](#english) below.
 
 ## 🔢 Hány gépen fut? (új, 2.1)

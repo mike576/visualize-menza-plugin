@@ -10,6 +10,8 @@
       today: 'Mai menü',
       menuWord: 'menü',
       badgeTitle: 'Az egér a(z) „{0}” menü fölött áll',
+      orderedBadge: '✔ Megrendelve',
+      statusTitle: 'Rendelés állapota: {0}',
       foot: 'Kattints egy képre a nagyításhoz vagy egy jobb kép választásához. A képek tájékoztató jellegűek. 😊',
       'meal.Reggeli': 'Reggeli', 'meal.Tízórai': 'Tízórai', 'meal.Ebéd': 'Ebéd', 'meal.Uzsonna': 'Uzsonna', 'meal.Vacsora': 'Vacsora',
       // figyelmeztetések
@@ -171,6 +173,8 @@
       today: "Today's menu",
       menuWord: 'menu',
       badgeTitle: 'The mouse is over menu “{0}”',
+      orderedBadge: '✔ Ordered',
+      statusTitle: 'Order status: {0}',
       foot: 'Click a picture to enlarge it or to choose a better one. Pictures are for illustration only. 😊',
       'meal.Reggeli': 'Breakfast', 'meal.Tízórai': 'Morning snack', 'meal.Ebéd': 'Lunch', 'meal.Uzsonna': 'Afternoon snack', 'meal.Vacsora': 'Dinner',
       'why.quota': 'The Brave search quota is used up',
@@ -341,6 +345,7 @@
   const PREFIX_EN = [
     ['Brave képkeresés: ', 'Brave image search: '], ['Wikipédia: ', 'Wikipedia: '], ['saját kép: ', 'own picture: '],
     ['ismeretlen oldal', 'unknown site'],
+    ['nem rendelt', 'not ordered'], ['megrendelt', 'ordered'], ['kifizetett', 'paid'], ['lemondva', 'cancelled'], ['lemondott', 'cancelled'],
   ];
 
   let lang = 'hu';
