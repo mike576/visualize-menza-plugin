@@ -73,7 +73,6 @@ Ha nem érhető el, a bővítmény fordítás nélkül működik.
   a gyorsítótár miatt ez a gyakorlatban kevés kérést jelent.
 - A valódi e-menza oldal DOM-ját bejelentkezés nélkül nem láttam; a felismerés két módot kezel
   (GWT-popup tooltip és natív `title` attribútum), és a képernyőképek alapján épített mock oldalon tesztelve működik.
-- A logó egy saját rajzolású orchidea (`assets/logo.svg`). Ha van hivatalos iskolai logó, csak cseréld ki ezt a fájlt.
 
 ## Fejlesztés / teszt
 - `node test/parse.test.js` – a tooltip-szöveg feldolgozásának tesztjei (a 3 valódi képernyőkép szövegével).

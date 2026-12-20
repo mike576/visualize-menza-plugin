@@ -250,7 +250,7 @@
     panel.replaceChildren();
     const head = el('div', 'head');
     const logo = el('img', 'logo');
-    logo.src = chrome.runtime.getURL('assets/logo.svg');
+    logo.src = chrome.runtime.getURL('assets/logo.png');
     logo.alt = 'Orchidea';
     const title = el('div', 'title');
     title.append(el('div', 'brand', 'Orchidea menza'), el('div', 'date', cell.date ? cell.date : 'Mai menü'));
