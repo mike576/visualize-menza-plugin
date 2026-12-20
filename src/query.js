@@ -16,6 +16,13 @@
     'becsi szelet': { t: 'schnitzel', i: [], en: 'wiener schnitzel' },
     'rakott krumpli': { t: 'casserole', i: ['potato'], en: 'layered potato casserole' },
     'rakott burgonya': { t: 'casserole', i: ['potato'], en: 'layered potato casserole' },
+    'rakott kelkaposzta': { t: 'casserole', i: ['savoy cabbage'], en: 'savoy cabbage casserole', en2: 'cabbage casserole' },
+    'rakott kel': { t: 'casserole', i: ['savoy cabbage'], en: 'savoy cabbage casserole', en2: 'cabbage casserole' },
+    'rakott kaposzta': { t: 'casserole', i: ['cabbage'], en: 'cabbage casserole', en2: 'kolozsvari rakott kaposzta' },
+    'rakott teszta': { t: 'casserole', i: ['pasta'], en: 'pasta bake' },
+    'rakott karfiol': { t: 'casserole', i: ['cauliflower'], en: 'cauliflower casserole' },
+    'rakott brokkoli': { t: 'casserole', i: ['broccoli'], en: 'broccoli casserole' },
+    'rakott cukkini': { t: 'casserole', i: ['zucchini'], en: 'zucchini casserole' },
     'toltott kaposzta': { t: 'cabbage roll', i: ['cabbage'], en: 'stuffed cabbage rolls' },
     'toltott paprika': { t: 'stuffed pepper', i: ['pepper'], en: 'stuffed peppers tomato sauce' },
     'turos csusza': { t: 'pasta', i: ['cottage cheese'], en: 'turos csusza pasta cottage cheese' },
@@ -154,6 +161,9 @@
       for (const i of ph.i) if (!ingredients.includes(i)) ingredients.unshift(i);
     }
     if (!type && mods.includes('breaded')) type = 'schnitzel';
+    // „rakott X” = egytálétel, nem maga a nyers X (rakott kelkáposzta ≠ kelkáposzta a földön)
+    if (!type && mods.includes('layered')) { type = 'casserole'; typeHu = 'rakott'; }
+    if (!type && mods.includes('stuffed') && ingredients.length) { type = 'stuffed ' + ingredients[ingredients.length - 1]; }
     if (!type && ingredients.length) {
       // pl. „Reszelt sajt”, „Alma” – maga az összetevő a téma
       type = ingredients.pop();
@@ -163,7 +173,7 @@
     const push = (q) => { q = (q || '').replace(/\s+/g, ' ').trim(); if (q && !queries.includes(q)) queries.push(q); };
     const crem = mods.includes('cream') && type === 'soup' ? 'cream soup' : type;
     const mods2 = mods.filter((m) => !(m === 'cream' && crem === 'cream soup'));
-    if (ph) { push(ph.en); push(ph.en2); }
+    if (ph) { push(ph.en); push(ph.en2); push(String(name).toLowerCase()); }
     // magyar fő-név (kísérő nélkül), pl. „csirketokány” – a Commons magyar képaláírásait is megtalálja
     const huMain = String(name).split(/\s+/).filter((w) => !(COMITATIVE_RE.test(fold(w)) && w.length > 5))
       .filter((w) => !/i$/.test(fold(w)) || w.length < 5).join(' ').toLowerCase();
@@ -208,8 +218,12 @@
     mashed: ['mashed', 'puree', 'mash'],
     pancakes: ['pancake', 'pancakes', 'crepe', 'crepes', 'palacsinta'],
     cake: ['cake', 'cakes', 'pastry', 'dessert', 'sponge', 'slice'],
+    casserole: ['casserole', 'casseroles', 'bake', 'baked', 'gratin', 'gratinated', 'layered', 'rakott', 'auflauf', 'lasagna', 'moussaka'],
   };
-  const BAD = /\b(ingredients|visuals|infographic|icon|clipart|vector|cartoon|emoji|beer|wine|alcohol|cocktail|vodka|whisky|liquor|cigarette|smoking|herstellung|maschine|epulet|nude|naked|sexy|blood|bloody|dead|slaughter|slaughtered|carcass|butcher|hunting|hunter|kill|killed|exterior|pdf|djvu|book|books|manual|cookbook|cookery|receipts|logo|map|diagram|label|sign|signboard|menu|advert|advertisement|poster|plant|plants|field|garden|flower|flowers|seed|seeds|tree|farm|farming|harvest|market|machine|maker|factory|package|packaging|packet|shop|store|supermarket|uncooked|dried|dry|illustration|drawing|painting|stamp|coin|sculpture|statue|toy|museum|nutrition|portrait|wedding|protest|truck|restaurant exterior|building|kitchen appliance|recipe card|screenshot|chart|graph|stall|vendor|crowd|people|man|woman|girl|boy|child|children|chef)s?\b/;
+  const BAD = /\b(ingredients|visuals|infographic|icon|clipart|vector|cartoon|emoji|beer|wine|alcohol|cocktail|vodka|whisky|liquor|cigarette|smoking|herstellung|maschine|epulet|nude|naked|sexy|blood|bloody|dead|slaughter|slaughtered|carcass|butcher|hunting|hunter|kill|killed|exterior|pdf|djvu|book|books|manual|cookbook|cookery|receipts|logo|map|diagram|label|sign|signboard|menu|advert|advertisement|poster|plant|plants|field|garden|flower|flowers|seed|seeds|tree|farm|farming|harvest|market|machine|maker|factory|package|packaging|packet|shop|store|supermarket|uncooked|dried|dry|illustration|drawing|painting|stamp|coin|sculpture|statue|toy|museum|nutrition|portrait|wedding|protest|truck|restaurant exterior|building|kitchen appliance|recipe card|screenshot|chart|graph|stall|vendor|crowd|people|man|woman|girl|boy|child|children|chef|asteroid|galaxy|nebula|comet|telescope|observatory|minor planet|star field|stars|landscape|village|church|castle|house|street|pflanze|pflanzen|pflanzung|feld|sorte|sorten|anbau|acker|beet|sowing|cultivar|variety|varieties|leaves|leaf|frost|soil|herbarium|botanical)s?\b/;
+  // a nyers alapanyag (pl. kel a földön) csak akkor jó, ha maga az étel is nyers (alma, saláta)
+  const COOKED = /\b(dish|dishes|meal|meals|lunch|dinner|served|plate|plates|bowl|cooked|baked|bake|casserole|stew|soup|fried|roasted|boiled|steamed|homemade|cuisine|recipe|food|gericht|essen|teller|auflauf|eintopf|gemuse|beilage|portion)\b/;
+  const RAW_OK = new Set(['fruit', 'apple', 'banana', 'orange', 'salad', 'cheese', 'grated cheese', 'yogurt', 'bread', 'bread roll', 'pickles', 'cucumber', 'tomato', 'pear', 'grapes']);
   const ALL_EN = [...new Set(Object.values(LEX).filter((v) => v[0] === 'i').map((v) => v[1]))]
     .concat(['asparagus', 'pumpkin', 'beetroot', 'shrimp', 'prawn', 'clam', 'seafood', 'crab', 'lobster', 'octopus', 'squid', 'mussel', 'oyster', 'kimchi', 'tofu', 'pizza', 'sushi', 'burger', 'salami', 'miso', 'curry', 'ginger', 'coconut', 'avocado', 'chili']);
 
@@ -242,6 +256,7 @@
     }
     s -= Math.min(conflict, 4);
     if (BAD.test(t)) s -= 8;
+    if (a.type && !RAW_OK.has(a.type) && !COOKED.test(t)) s -= 2;
     // tálalt étel előny; nyers „választék” (sokféle tésztaforma egy képen) hátrány
     if (/\b(dish|dishes|meal|meals|lunch|dinner|served|plate|bowl|homemade|cuisine)\b/.test(t)) s += 1;
     if (a.type === 'pasta' && /\b(cooked|plate|dish|served|bowl|with)\b/.test(t)) s += 1;

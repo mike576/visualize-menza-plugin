@@ -26,6 +26,24 @@ Egy ételképre kattintva **nagy nézet** nyílik:
 
 A választások a beállítások oldalon fájlba menthetők és egy másik gépen betölthetők (pl. testvér, osztálytárs).
 
+## Saját kép beillesztése (új, 1.2)
+Sok magyar menzaételről (pl. *rakott kelkáposzta*) **egyáltalán nincs** szabad licencű kép a Wikimedia Commonsban
+és az Openverse-ben; a Google-találatok receptoldalak (Nosalty, Mindmegette, Street Kitchen…) szerzői jog védte fotói.
+Ezért a nagy nézet alján van egy **„Saját kép (szülőknek)”** rész:
+- **🔎 Keresés a Google Képekben** – új lapon megnyitja a Google Képeket az étel nevével, **biztonságos kereséssel**
+  (`safe=active`). Ez egy sima link: a bővítmény nem olvassa, nem tölti le és nem dolgozza fel a Google oldalát.
+- A kiválasztott képen jobb klikk → **„Kép másolása”**, majd a bővítmény ablakában **Ctrl+V** (Macen ⌘+V),
+  vagy a kép **ráhúzható** a szaggatott keretre. Képcím (https-URL) beillesztése is működik.
+- A beillesztett képet a bővítmény **helyben kicsinyíti** (max. 640 px, JPEG), és a „✓ Ez legyen a kép!” gombbal
+  a gépen menti el. Kifelé semmi nem megy. Az ilyen kép „saját választás, csak személyes használatra” jelölést kap.
+
+Egyéb javítások 1.2-ben:
+- „Rakott …” ételek egytálételként (casserole) keresve – korábban a „Rakott kelkáposzta” a nyers kelkáposzta
+  (földön, kertben) képét kapta.
+- Nyers alapanyag-, növény-, kert-, táj-, épület- és csillagászati képek kiszűrése (a választóban korábban
+  csillagfotók is megjelentek).
+- A választóban csak a valószínűleg ételt ábrázoló képek jelennek meg (pontszám ≥ 0).
+
 ## Okos képkeresés (új, 1.1)
 A korábbi verzió gyakran általános képet adott, ha nem talált pontos egyezést (a „leves” egy spárgakrémleves,
 a „tészta” egy tésztagép, a „csirke” egy egész sült csirke képe volt). Most:
@@ -65,7 +83,8 @@ Ha nem érhető el, a bővítmény fordítás nélkül működik.
 - A képek `referrerpolicy="no-referrer"`-rel töltődnek, így az iskola oldalának címe sem jut el a képszolgáltatóhoz.
 - Engedélyek: `storage`, host: `api.openverse.org`, `commons.wikimedia.org`, `hu.wikipedia.org`; opcionális: `api.pexels.com`.
   A content script csak a `https://*.e-menza.hu/*` oldalakon fut.
-- Nincs Google Képkereső vagy egyéb scraping.
+- Nincs Google Képkereső vagy egyéb scraping. A „Keresés a Google Képekben” gomb csak egy link, amelyet a
+  felhasználó maga nyit meg; ilyenkor az étel neve a Google-hoz kerül, mint bármely saját keresésnél.
 
 ## Ismert korlátok
 - **Openverse kulcs nélkül napi ~10 keresést enged IP-címenként.** Ha elfogy (HTTP 429), a bővítmény

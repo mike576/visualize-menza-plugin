@@ -318,7 +318,7 @@
       }); };
 
       const info = el('a', 'src', 'ℹ️ forrás');
-      info.href = r.page || r.thumb;
+      info.href = r.page || (/^data:/.test(r.thumb) ? 'about:blank' : r.thumb);
       info.target = '_blank';
       info.rel = 'noopener noreferrer';
       info.title = `Forrás: ${r.source}\nSzerző: ${r.author}\nLicenc: ${r.license}` + (r.via ? `\n(${r.via})` : '');
@@ -380,7 +380,7 @@
         hi.src = r.big;
       }
       const a = el('a', 'src', 'ℹ️ forrás');
-      a.href = r.page || r.thumb; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      a.href = r.page || (/^data:/.test(r.thumb) ? 'about:blank' : r.thumb); a.target = '_blank'; a.rel = 'noopener noreferrer';
       cap.append(a, el('span', 'meta2', ` © ${r.author} · ${r.license} · ${r.source}`));
       okBtn.hidden = !isNew;
     }
@@ -400,7 +400,75 @@
     form.addEventListener('submit', (e) => { e.preventDefault(); loadAlts(inp.value); });
     for (const t of ['keydown', 'keyup', 'keypress']) inp.addEventListener(t, (e) => e.stopPropagation());
 
-    box.append(h, stage, cap, okBtn, sub, form, grid);
+    // Saját kép: a nyílt licencű képtárakban sok magyar menzaétel nincs meg (pl. rakott kelkáposzta).
+    // A bővítmény nem olvassa a Google-t; a felhasználó maga keres, és ő illeszti be a kiválasztott képet.
+    const own = el('div', 'own');
+    const gq = encodeURIComponent(name);
+    const gl = el('a', 'glink', '🔎 Keresés a Google Képekben');
+    gl.href = 'https://www.google.com/search?udm=2&safe=active&q=' + gq;
+    gl.target = '_blank'; gl.rel = 'noopener noreferrer';
+    gl.title = 'Új lapon megnyitja a Google Képeket (biztonságos keresés bekapcsolva). Csak az étel neve megy át.';
+    const drop = el('div', 'drop', '📋 Találtál jobbat? Jobb klikk a képen → „Kép másolása”, aztán itt nyomj Ctrl+V-t (Macen ⌘+V), vagy húzd ide a képet.');
+    drop.tabIndex = 0;
+    own.append(el('div', 'msub', 'Saját kép (szülőknek):'), gl, drop);
+    const ownMsg = (t) => { drop.textContent = t; };
+    async function useOwn(item) {
+      if (!item) { ownMsg('Ezt nem tudtam képként beolvasni. Próbáld a „Kép másolása” menüponttal. 🙂'); return; }
+      grid.querySelectorAll('.alt.on').forEach((x) => x.classList.remove('on'));
+      show(item, true);
+      ownMsg('✓ Beillesztve. Ha jó, nyomd meg fent: „Ez legyen a kép!”');
+      stage.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    }
+    async function fromFile(file) {
+      if (!file || !/^image\//.test(file.type) || file.size > 25e6) return null;
+      try {
+        const bmp = await createImageBitmap(file);
+        const k = Math.min(1, 640 / Math.max(bmp.width, bmp.height));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(bmp.width * k); cv.height = Math.round(bmp.height * k);
+        cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
+        let q = 0.85, url = cv.toDataURL('image/jpeg', q);
+        while (url.length > 380000 && q > 0.4) { q -= 0.15; url = cv.toDataURL('image/jpeg', q); }
+        return ownItem(url, '');
+      } catch { return null; }
+    }
+    function ownItem(url, from) {
+      let host = '';
+      try { host = from ? new URL(from).hostname.replace(/^www\./, '') : ''; } catch { host = ''; }
+      return { thumb: url, big: url, page: /^https:/.test(from) ? from : '', author: host || 'saját beillesztés',
+        license: 'saját választás, csak személyes használatra', source: host ? 'saját kép: ' + host : 'saját kép', via: 'saját kép' };
+    }
+    function fromText(t) {
+      const u = String(t || '').trim().split(/\s+/)[0];
+      if (/^https:\/\/\S+$/i.test(u) && u.length < 2000) return ownItem(u, u);
+      if (/^data:image\/(jpeg|png|webp);base64,/.test(u) && u.length < 400000) return ownItem(u, '');
+      return null;
+    }
+    function onPaste(e) {
+      if (!modalOpen) return;
+      const dt = e.clipboardData;
+      if (!dt) return;
+      const file = [...dt.files].find((f) => /^image\//.test(f.type));
+      const inInput = e.composedPath().includes(inp);
+      if (file) { e.preventDefault(); fromFile(file).then(useOwn); return; }
+      if (inInput) return; // a keresőmezőbe írt szöveg maradjon szöveg
+      const it = fromText(dt.getData('text/uri-list') || dt.getData('text/plain'));
+      if (it) { e.preventDefault(); useOwn(it); }
+    }
+    drop.addEventListener('dragover', (e) => { e.preventDefault(); drop.classList.add('over'); });
+    drop.addEventListener('dragleave', () => drop.classList.remove('over'));
+    drop.addEventListener('drop', (e) => {
+      e.preventDefault(); drop.classList.remove('over');
+      const dt = e.dataTransfer;
+      const file = [...(dt.files || [])].find((f) => /^image\//.test(f.type));
+      if (file) { fromFile(file).then(useOwn); return; }
+      const html = dt.getData('text/html');
+      const m = html && html.match(/<img[^>]+src="([^"]+)"/i);
+      useOwn(fromText(m ? m[1].replace(/&amp;/g, '&') : (dt.getData('text/uri-list') || dt.getData('text/plain'))));
+    });
+    document.addEventListener('paste', onPaste, true);
+
+    box.append(h, stage, cap, okBtn, sub, form, grid, own);
     ov.append(box);
     shadow.append(ov);
     close.focus();
@@ -420,7 +488,8 @@
       grid.replaceChildren();
       const items = (res && res.items) || [];
       if (!items.length) {
-        grid.append(el('div', 'hint', res && res.error ? 'Most nem érhető el a képkereső, próbáld később. 🙂' : 'Nincs találat – próbálj más szót! 🙂'));
+        grid.append(el('div', 'hint', res && res.error ? 'Most nem érhető el a képkereső, próbáld később. 🙂'
+          : 'A szabad képtárakban nincs jó kép erre az ételre. Próbálj más szót, vagy illessz be saját képet (lent). 🙂'));
         return;
       }
       for (const it of items) {
@@ -457,6 +526,7 @@
       seq++;
       ov.remove();
       document.removeEventListener('keydown', onKey, true);
+      document.removeEventListener('paste', onPaste, true);
     }
     document.addEventListener('keydown', onKey, true);
     close.addEventListener('click', done);
@@ -548,6 +618,12 @@
   .alt img { width: 100%; height: 100%; object-fit: cover; display: block; }
   .alt:hover { border-color: #e1cdee; }
   .alt.on { border-color: #3bb273; }
+  .own { margin-top: 10px; border-top: 2px dashed #e1cdee; padding-top: 6px; }
+  .glink { display: inline-block; background: #fff; border: 2px solid #2f8fe0; color: #2f8fe0; font-weight: 700;
+    border-radius: 999px; padding: 5px 12px; text-decoration: none; margin-bottom: 6px; }
+  .glink:hover { background: #eaf4fd; }
+  .drop { border: 2px dashed #b86fd6; border-radius: 12px; padding: 12px; text-align: center; color: #6b5a7a; background: #faf5fd; }
+  .drop.over, .drop:focus { outline: none; background: #f0e2f8; border-color: #7b2f9e; }
   .foot { font-size: 10px; color: #9a8ba8; margin-top: 8px; text-align: right; }
   `;
 })();

@@ -62,8 +62,13 @@ async function ban(name, url) {
   delete c[normalize(name)];
   await chrome.storage.local.set({ [CACHE_KEY]: c });
 }
+// https-kép, vagy a felhasználó által beillesztett, helyben kicsinyített kép (data:image/…, max ~400 KB)
+function okImgUrl(u) {
+  return typeof u === 'string' && (/^https:\/\//.test(u) || (/^data:image\/(jpeg|png|webp);base64,/.test(u) && u.length < 400000));
+}
 async function pick(name, item) {
-  if (!item?.thumb) return null;
+  if (!item?.thumb || !okImgUrl(item.thumb)) return null;
+  if (item.big && !okImgUrl(item.big)) item.big = item.thumb;
   const b = await getBanned();
   if (b.delete(item.thumb)) await chrome.storage.local.set({ [BANNED_KEY]: [...b] });
   const clean = pickFields(item);
@@ -85,10 +90,10 @@ async function importPicks(data) {
   if (!data || typeof data !== 'object') return 0;
   let n = 0;
   for (const [k, v] of Object.entries(data)) {
-    if (typeof k !== 'string' || !v || typeof v.thumb !== 'string' || !/^https:\/\//.test(v.thumb)) continue;
+    if (typeof k !== 'string' || !v || typeof v.thumb !== 'string' || !okImgUrl(v.thumb)) continue;
     const item = pickFields(v);
     for (const f of Object.keys(item)) if (item[f] != null && typeof item[f] !== 'string') delete item[f];
-    if (item.big && !/^https:\/\//.test(item.big)) item.big = item.thumb;
+    if (item.big && !okImgUrl(item.big)) item.big = item.thumb;
     if (item.page && !/^https:\/\//.test(item.page)) item.page = '';
     await putCache(normalize(k), { ...item, pinned: true, via: 'saját választás' });
     n++;
@@ -186,7 +191,8 @@ async function candidates(name, en, q) {
     for (const c of list || []) {
       if (!c.thumb || seen.has(c.thumb) || banned.has(c.thumb)) continue;
       const sc = score(c.text, custom ? analyze(q) : a);
-      if (sc.bad || sc.score <= -6) continue; // nyilvánvalóan nem étel / nem gyereknek való
+      // nyilvánvalóan nem étel / nem gyereknek való; a választóban csak a valószínű ételképek jelenjenek meg
+      if (sc.bad || sc.score < (custom ? -4 : 0)) continue;
       seen.add(c.thumb);
       out.push({ ...pickFields(c), via: c.via, score: custom ? sc.score + 100 - out.length : sc.score });
     }
