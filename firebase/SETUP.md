@@ -10,7 +10,8 @@ Saját szervert nem üzemeltetünk. A tárhelybe csak ételnév + kép-link + fo
 3. A csomag maradjon **Spark (ingyenes)**. Bankkártya nem kell.
 
 ## 2. Belépés (Authentication)
-1. Bal menü: **Build → Authentication → Get started**.
+1. Bal menü: **Security → Authentication → Get started**. (Régebbi konzolban: Build → Authentication. Ha nem találod,
+   írd be a bal felső **Search for products** mezőbe: `Authentication`.)
 2. **Sign-in method** fül → **Email/Password** → *Enable* → Save. (A „passwordless” maradjon kikapcsolva.)
 3. **Users** fül → **Add user**, két fiók:
    - `szulo@menza-kepek.example.com` – jelszó: a **közös osztályjelszó** (ezt kapják meg a szülők);
@@ -20,14 +21,16 @@ Saját szervert nem üzemeltetünk. A tárhelybe csak ételnév + kép-link + fo
    Így idegen nem tud magának fiókot nyitni (a szabályok amúgy is csak a két fióknak engednek bármit).
 
 ## 3. Adatbázis (Firestore)
-1. Bal menü: **Build → Firestore Database → Create database**.
+1. Bal menü: **Databases & Storage → Firestore → Create database**. (Régebbi konzolban: Build → Firestore Database.
+   Keresővel: `Firestore`.)
 2. Edition: **Standard**. Location: **eur3 (Europe)** vagy **europe-west3 (Frankfurt)**. Ez később nem módosítható.
 3. Mód: **Production mode** (minden tiltva, amíg a szabályokat be nem másolod).
 4. **Rules** fül → töröld a mostani szöveget → másold be a repó [`firebase/firestore.rules`](firestore.rules) fájljának
    teljes tartalmát → **Publish**.
 
 ## 4. Webes beállítás kimásolása
-1. Fogaskerék → **Project settings → General** → lent **Your apps** → a **`</>`** (Web) ikon.
+1. A **Project Overview** oldalon **+ Add app** → a **`</>`** (Web) ikon. (Vagy: Settings → Project settings → General →
+   lent **Your apps** → `</>`.)
 2. App neve: `menza-kepek`. Firebase Hosting **nem** kell → **Register app**.
 3. Megjelenik egy `const firebaseConfig = { apiKey: "…", projectId: "…", … }` részlet. **Másold ki az egészet.**
    (Ez nem titok – a hozzáférést a jelszó és a szabályok védik –, de felesleges nyilvánosan közzétenni.)
