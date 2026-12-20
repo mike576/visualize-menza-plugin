@@ -16,6 +16,11 @@
   const SYNC_KEY = 'cloudSync'; // { last: utolsó updatedAt (Firestore időbélyeg), at: ms }
   const STATUS_KEY = 'cloudStatus';
   const SYNC_EVERY_MS = 60 * 1000;
+  // Névtelen gépszámláló (2.1): véletlen gép-azonosító + bővítményverzió + utolsó használat NAPJA. Más semmi.
+  const DEVICE_KEY = 'deviceId';
+  const PING_KEY = 'devicePing'; // { day, v, since } – az utolsó sikeres jelentés
+  const COUNT_KEY = 'countDevice'; // false = a felhasználó kikapcsolta
+  const DEVICE_RE = /^g_[A-Za-z0-9_-]{22}$/;
   const FIELDS = ['name', 'thumb', 'big', 'page', 'author', 'license', 'licenseUrl', 'source', 'via'];
   const store = () => chrome.storage.local;
 
@@ -210,6 +215,7 @@
       }
       await store().set({ [MIRROR_KEY]: mirror, [SYNC_KEY]: { last, at: Date.now() } });
       await setStatus(null);
+      await ping().catch(() => {}); // a számláló hibája soha nem zavarhatja a képeket
       return { changed };
     })();
     try { return await syncing; }
@@ -306,6 +312,61 @@
     return out;
   }
 
+  // ---------- névtelen gépszámláló ----------
+  const today = () => new Date().toISOString().slice(0, 10); // UTC nap, időpont nélkül
+  const version = () => { try { return String(root.chrome?.runtime?.getManifest?.().version || '0').slice(0, 20); } catch { return '0'; } };
+  async function deviceId() {
+    let id = (await store().get(DEVICE_KEY))[DEVICE_KEY];
+    if (typeof id === 'string' && DEVICE_RE.test(id)) return id;
+    const raw = btoa(String.fromCharCode(...crypto.getRandomValues(new Uint8Array(16)))); // 16 véletlen bájt
+    id = 'g_' + raw.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+    await store().set({ [DEVICE_KEY]: id });
+    return id;
+  }
+  async function counting() { return (await store().get(COUNT_KEY))[COUNT_KEY] !== false; }
+  const deviceName = (c, id) => `projects/${c.projectId}/databases/(default)/documents/devices/${id}`;
+  /** Naponta legfeljebb egyszer (vagy verzióváltáskor) jelzi: „ez a gép ma használta”. */
+  async function ping(force) {
+    if (!(await counting()) || !(await session()).signedIn) return false;
+    const day = today(), v = version();
+    const last = (await store().get(PING_KEY))[PING_KEY] || {};
+    if (!force && last.day === day && last.v === v) return false;
+    const c = await getConfig();
+    const id = await deviceId();
+    const since = /^\d{4}-\d{2}-\d{2}$/.test(last.since || '') ? last.since : day;
+    await fsPost(':commit', { writes: [{ update: { name: deviceName(c, id), fields: { v: toFs(v), day: toFs(day), since: toFs(since) } } }] });
+    await store().set({ [PING_KEY]: { day, v, since } });
+    return true;
+  }
+  /** Ki-/bekapcsolás. Kikapcsoláskor a gép bejegyzése törlődik a közös tárból (ha be van lépve). */
+  async function setCounting(on) {
+    await store().set({ [COUNT_KEY]: !!on });
+    if (on) { await ping(true).catch(() => {}); return true; }
+    const id = (await store().get(DEVICE_KEY))[DEVICE_KEY];
+    if (id && (await session()).signedIn) {
+      const c = await getConfig();
+      await fsPost(':commit', { writes: [{ delete: deviceName(c, id) }] }).catch(() => {});
+    }
+    await store().remove([PING_KEY, DEVICE_KEY]); // újrabekapcsoláskor új azonosító
+    return false;
+  }
+  /** Admin: hány gépen fut a bővítmény. { total, active7, active30, versions: { '2.1.0': 3 } } */
+  async function deviceStats() {
+    const rows = (await fsPost(':runQuery', { structuredQuery: { from: [{ collectionId: 'devices' }], limit: 2000 } })).filter((r) => r.document);
+    const t = Date.parse(today() + 'T00:00:00Z');
+    const ago = (d) => (t - Date.parse(d + 'T00:00:00Z')) / 86400000;
+    const out = { total: 0, active7: 0, active30: 0, versions: {} };
+    for (const r of rows) {
+      const d = docFields(r.document);
+      if (typeof d.day !== 'string') continue;
+      out.total++;
+      if (ago(d.day) < 7) out.active7++;
+      if (ago(d.day) < 30) out.active30++;
+      out.versions[d.v || '?'] = (out.versions[d.v || '?'] || 0) + 1;
+    }
+    return out;
+  }
+
   async function setStatus(st) {
     if (st) await store().set({ [STATUS_KEY]: { ...st, ts: Date.now() } });
     else await store().remove(STATUS_KEY);
@@ -314,12 +375,12 @@
     const s = await session();
     const x = await store().get([STATUS_KEY, SYNC_KEY, MIRROR_KEY]);
     const n = Object.values(x[MIRROR_KEY] || {}).filter((d) => !d.deleted && d.thumb).length;
-    return { ...s, count: n, lastSync: x[SYNC_KEY]?.at || 0, problem: x[STATUS_KEY] || null };
+    return { ...s, count: n, lastSync: x[SYNC_KEY]?.at || 0, problem: x[STATUS_KEY] || null, counting: await counting() };
   }
   async function shareCode() { const c = await getConfig(); return c ? encodeCode(c) : ''; }
 
   const api = { getConfig, setCode, decodeCode, encodeCode, signIn, signOut, session, sync, get, put, undo, setLock, remove,
-    uploadAll, status, shareCode, shareable, docId, keyOf, setTestHosts, mirror };
+    uploadAll, status, shareCode, shareable, docId, keyOf, setTestHosts, mirror, ping, setCounting, deviceStats, deviceId };
   root.MenzaCloud = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

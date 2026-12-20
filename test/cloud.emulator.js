@@ -146,6 +146,46 @@ const B = (b) => ({ booleanValue: b });
   d = await c.put(k1, 'Csurgatott tésztaleves', img2);
   assert.strictEqual(d.thumb, img2.thumb, 'feloldás után cserélhető');
 
+  // ---- névtelen gépszámláló ----
+  // A, Bc, Ad már belépett és szinkronizált → mindhárom gép jelentett (naponta egyszer)
+  for (const x of [A, Bc, Ad]) {
+    assert.ok(/^g_[A-Za-z0-9_-]{22}$/.test(x.chrome.data.deviceId), 'véletlen gép-azonosító');
+    assert.deepStrictEqual(Object.keys(x.chrome.data.devicePing).sort(), ['day', 'since', 'v']);
+  }
+  c = use(Bc);
+  assert.strictEqual(await c.ping(), false, 'ugyanazon a napon nem jelent újra');
+  await assert.rejects(c.deviceStats(), (e) => e.kind === 'denied', 'szülő nem látja a számlálót');
+  c = use(Ad);
+  let st = await c.deviceStats();
+  assert.strictEqual(st.total, 3); assert.strictEqual(st.active7, 3);
+  // nyers szabálypróbák: csak a 3 mező, csak véletlen azonosító
+  const devW = (tok, id, fields) => post(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents:commit`,
+    { writes: [{ update: { name: `projects/${PROJECT}/databases/(default)/documents/devices/${id}`, fields } }] }, tok);
+  const okDev = { v: S('2.1.0'), day: S('2026-12-20'), since: S('2026-12-20') };
+  const gid = 'g_' + 'A'.repeat(22);
+  assert.strictEqual((await devW(tokP, gid, { ...okDev, email: S('x@y.hu') })).status, 403, 'extra mező tiltott');
+  assert.strictEqual((await devW(tokP, gid, { ...okDev, v: S('Valaki Neve') })).status, 403, 'szöveg a verzióban tiltott');
+  assert.strictEqual((await devW(tokP, 'janos-gepe', okDev)).status, 403, 'nem véletlen azonosító tiltott');
+  assert.strictEqual((await devW(tokX, gid, okDev)).status, 403, 'idegen nem írhat');
+  assert.strictEqual((await devW(tokP, gid, okDev)).status, 200, 'érvényes jelentés megy');
+  const listP = await post(`${FS}/v1/projects/${PROJECT}/databases/(default)/documents:runQuery`, { structuredQuery: { from: [{ collectionId: 'devices' }] } }, tokP);
+  assert.strictEqual(listP.status, 403, 'szülő nem listázhat');
+  st = await c.deviceStats();
+  assert.strictEqual(st.total, 4);
+  // kikapcsolás: a gép bejegyzése törlődik, és többé nem jelent
+  c = use(Bc);
+  assert.strictEqual(await c.setCounting(false), false);
+  assert.strictEqual(Bc.chrome.data.deviceId, undefined);
+  assert.strictEqual(await c.ping(true), false);
+  assert.strictEqual((await c.status()).counting, false);
+  c = use(Ad);
+  assert.strictEqual((await c.deviceStats()).total, 3, 'kikapcsolás után törlődött');
+  c = use(Bc);
+  await c.setCounting(true);
+  c = use(Ad);
+  assert.strictEqual((await c.deviceStats()).total, 4, 'visszakapcsolva új azonosítóval jelent');
+  c = use(Bc);
+
   // kilépés: a token törlődik
   await c.signOut();
   assert.strictEqual((await c.session()).signedIn, false);

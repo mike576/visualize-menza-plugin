@@ -49,6 +49,18 @@ Bővítmény telepítése → beállítások → **Osztálykód** beillesztése 
   az osztályjelszót, mindenki kilép, és a panel jelzi, hogy újra be kell lépni.
 - Rossz kép: kattints rá → **↩ Előző kép visszaállítása**. Admin: **🔒 Zárolás** (a szülők nem írhatják át) és **🗑 Törlés**.
 
+## Hány gépen fut? (2.1)
+- Adminként belépve a beállítások → **☁️ Közös képtár** → **Hány gépen fut?** gomb: „Gépek összesen · aktív az elmúlt
+  7 / 30 napban · verziók”.
+- Minden gép belépve naponta legfeljebb egyszer felír a `devices` gyűjteménybe egy **véletlen gép-azonosítót**, a
+  bővítmény verzióját és az utolsó használat **napját** (időpont, név, e-mail, IP nélkül). A szabályok más mezőt nem
+  engednek, és a szülők nem listázhatják; csak az admin látja.
+- Szülőként kikapcsolható („Névtelen gépszámlálás” pipa) – ilyenkor a gép bejegyzése törlődik.
+- **Ha a 2.0-s szabályokat már beállítottad:** másold be újra a `firestore.rules` teljes tartalmát → **Publish**,
+  különben a számláló nem tud írni (a képtár ettől függetlenül működik).
+- **Chrome Web Store-statisztika:** a nem nyilvános listázás után a Web Store fejlesztői felületén (Analytics) is
+  látszik a telepítések és a heti aktív felhasználók száma – ez csak a Web Store-ból telepített példányokat számolja.
+
 ## Ingyenes keret
 Firestore Spark: napi 50 000 olvasás, 20 000 írás. A bővítmény percenként legfeljebb egyszer, és csak a változásokat
 kéri le, így egy osztálynyi szülő ennek töredékét használja. Ha mégis elfogyna, a panel jelzi, és másnap újra működik.

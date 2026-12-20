@@ -10,7 +10,15 @@ a menü-tooltip **alatt** megjelenik egy barátságos panel:
 
 > **English:** the extension can also be used in English (since 1.5) – see [English](#english) below.
 
-## ☁️ Közös képtár az osztály szüleinek (új, 2.0)
+## 🔢 Hány gépen fut? (új, 2.1)
+- **Névtelen gépszámláló:** belépve naponta legfeljebb egyszer a közös tárba kerül egy véletlen gép-azonosító, a
+  bővítmény verziója és az utolsó használat napja. Név, e-mail, IP-cím, gyerekadat nem; a Firestore-szabályok más
+  mezőt nem engednek. Csak az admin látja, összesítve (beállítások → **Hány gépen fut?**: összesen, aktív 7/30 nap, verziók).
+- **Kikapcsolható:** „Névtelen gépszámlálás” pipa a Közös képtár résznél; kikapcsoláskor a gép bejegyzése törlődik.
+- **Chrome Web Store:** a nem nyilvános listázás után a Web Store saját statisztikája is mutatja a telepítéseket.
+- A 2.0-s Firestore-szabályokat újra be kell másolni (`firebase/firestore.rules` → Publish).
+
+## ☁️ Közös képtár az osztály szüleinek (2.0)
 - **Egy szülő kiválaszt egy képet → az osztály minden szülőjénél az jelenik meg.** A panel minden ételnél a közös
   tárhelyről kéri le a legfrissebb képet (percenként legfeljebb egyszer, csak a változásokat).
 - **Jelszóval védett:** közös osztályjelszó (szülő-fiók) és külön admin jelszó. A jelszót a bővítmény nem tárolja,
@@ -152,7 +160,7 @@ az Openverse/Pexels kereséshez. Ha a nyelvi modell még nincs letöltve, az els
 Ha nem érhető el, a bővítmény fordítás nélkül működik.
 
 ## Adatvédelem (kiskorú felhasználók)
-- Nincs saját szerver, nincs analitika, nincs reklám, nincs fiók.
+- Nincs saját szerver, nincs analitika, nincs reklám, nincs személyes fiók. (2.1: belépve egy kikapcsolható, névtelen gépszámláló – lásd fent.)
 - Az oldalról **csak a menü-tooltip szövegét** olvassa; nevet, felhasználói adatot, űrlapot nem.
 - Kifelé csak az **étel neve** megy (Openverse / Wikipédia / opcionálisan Brave Search és Pexels). Cookie nem megy (`credentials: 'omit'`).
 - A képek `referrerpolicy="no-referrer"`-rel töltődnek, így az iskola oldalának címe sem jut el a képszolgáltatóhoz.
@@ -187,6 +195,7 @@ choice on the e-menza ordering page (`https://*.e-menza.hu`), a friendly panel a
 square grid of dish pictures, the source, author and licence of each picture, and a big A/B badge.
 
 - **Shared class library (2.0):** sign in with the shared class password in the settings; a picture one parent picks shows up for every parent (“☁️ shared choice”, source “shared library (cloud)”). Previous picture can be restored; the admin can lock or remove. Only dish name + picture link + source/licence are stored (Google Firebase, EU region). Setup: `firebase/SETUP.md`.
+- **Device count (2.1):** while signed in, at most once a day a random device ID, the extension version and the day of last use are stored (no name, email or IP). Only the admin sees totals (settings → “How many devices?”). Can be turned off; turning it off deletes the entry. Re-publish `firebase/firestore.rules`.
 - **Language:** open the extension's settings (click its icon) → **Language / Nyelv** → *Automatic*, *Magyar* or *English*.
   Dish names come from the e-menza site in Hungarian; in English mode each one shows its English name underneath.
 - **Install (developer mode):** unzip → `chrome://extensions` → turn on **Developer mode** → **Load unpacked** →

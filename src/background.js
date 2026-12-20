@@ -22,12 +22,13 @@ const APPROX_TTL_MS = 3 * 24 * 3600 * 1000; // "hasonló kép" 3 nap múlva újr
 const MAX_CACHE = 3000;
 const SAFE_LICENSES = /^(cc0|pdm|by|by-sa|by-nd|by-nc|by-nc-sa|by-nc-nd)$/i;
 const COMMONS_LICENSE = /^(cc0|cc[ -]?by|public domain|pd\b|pdm)/i;
-const API_HEADERS = { 'Api-User-Agent': 'MenzaKepek-ChromeExtension/2.0' }; // általános, személyes adat nélkül
+const API_HEADERS = { 'Api-User-Agent': 'MenzaKepek-ChromeExtension/2.1' }; // általános, személyes adat nélkül
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 
 const MSG_TYPES = new Set(['lookup', 'ban', 'candidates', 'pick', 'clearCache', 'exportPicks', 'importPicks', 'braveTest', 'status',
-  'cloudStatus', 'cloudSignIn', 'cloudSignOut', 'cloudUpload', 'cloudUndo', 'cloudLock', 'cloudRemove', 'cloudSetCode', 'cloudShareCode', 'cloudSync']);
+  'cloudStatus', 'cloudSignIn', 'cloudSignOut', 'cloudUpload', 'cloudUndo', 'cloudLock', 'cloudRemove', 'cloudSetCode', 'cloudShareCode', 'cloudSync',
+  'cloudCounting', 'cloudDevices']);
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!MSG_TYPES.has(msg?.type)) return false;
   // előbb a nyelvi beállítás töltődjön be, hogy az állapotüzenetek a választott nyelven készüljenek
@@ -56,6 +57,8 @@ function handle(msg) {
     case 'cloudSetCode': return reply(Cloud.setCode(msg.code));
     case 'cloudShareCode': return reply(Cloud.shareCode());
     case 'cloudSync': return reply(Cloud.sync(true).catch(cloudErr));
+    case 'cloudCounting': return reply(Cloud.setCounting(!!msg.on));
+    case 'cloudDevices': return reply(Cloud.deviceStats().catch(cloudErr));
     default: return Promise.resolve(null);
   }
 }

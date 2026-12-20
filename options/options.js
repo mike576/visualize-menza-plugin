@@ -151,6 +151,8 @@ async function loadCloud() {
   show('cloudInBox', c.signedIn);
   show('cloudShare', c.signedIn && c.role === 'admin');
   show('cloudChangeCode', c.signedIn);
+  show('cloudDevicesBox', c.signedIn && c.role === 'admin');
+  $('cloudCounting').checked = c.counting !== false;
   $('cloudState').textContent = !c.configured ? T('opt.cloudNoCode')
     : !c.signedIn ? T('opt.cloudSignedOut')
     : T(c.role === 'admin' ? 'opt.cloudInAdmin' : 'opt.cloudIn', c.count, c.lastSync ? I.dateTime(c.lastSync) : '–');
@@ -198,6 +200,18 @@ $('cloudUpload').addEventListener('click', async () => {
   if (r.localOnly?.length) msg += '\n' + T('opt.cloudLocalOnly', r.localOnly.length, r.localOnly.join(', '));
   $('cloudMsg').textContent = msg;
   loadCloud();
+});
+$('cloudCounting').addEventListener('change', async (e) => {
+  const on = await chrome.runtime.sendMessage({ type: 'cloudCounting', on: e.target.checked });
+  $('cloudMsg').textContent = T(on ? 'opt.countOn' : 'opt.countOff');
+  loadCloud();
+});
+$('cloudDevices').addEventListener('click', async () => {
+  $('cloudDevicesOut').textContent = '…';
+  const r = await chrome.runtime.sendMessage({ type: 'cloudDevices' });
+  if (!r || r.error) { $('cloudDevicesOut').textContent = T('opt.failed', r?.error || T('unknownError')); return; }
+  const vers = Object.entries(r.versions).sort((a, b) => b[1] - a[1]).map(([v, n]) => `v${v} ×${n}`).join(', ') || '–';
+  $('cloudDevicesOut').textContent = T('opt.devices', r.total, r.active7, r.active30, vers);
 });
 $('cloudShare').addEventListener('click', async () => {
   const code = await chrome.runtime.sendMessage({ type: 'cloudShareCode' });
