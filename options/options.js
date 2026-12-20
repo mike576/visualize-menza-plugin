@@ -8,6 +8,14 @@ async function load() {
   $('pexelsKey').value = s.pexelsKey || '';
   $('braveKey').value = s.braveKey || '';
   if (s.braveKey && !$('braveMsg').textContent) $('braveMsg').textContent = 'Kulcs elmentve – a Brave képkereső be van kapcsolva.';
+  // ha a Brave keresés nem működik (pl. elfogyott a keret), azt itt is kiírjuk
+  const st = await chrome.runtime.sendMessage({ type: 'status' }).catch(() => null);
+  const w = $('braveWarn');
+  if (st?.brave && !st.brave.ok) {
+    w.textContent = '⚠️ A Brave keresés most nem működik: ' + (st.brave.msg || 'ismeretlen hiba').replace(/\.$/, '') +
+      '. Addig a képek tartalék forrásból jönnek (szótár, Wikimedia), és a panelen „tartalék kép” jelölést kapnak.';
+    w.style.display = 'block';
+  } else w.style.display = 'none';
   const vals = Object.values(s.imgCache || {});
   const n = vals.filter((v) => !v.none).length;
   const picked = vals.filter((v) => v.pinned).length;
@@ -49,9 +57,10 @@ async function testBrave(key) {
   $('braveImg').style.display = 'none';
   $('braveMsg').textContent = 'Próbakeresés: „paradicsomleves”…';
   const r = await chrome.runtime.sendMessage({ type: 'braveTest', key });
-  if (!r?.ok) { $('braveMsg').textContent = 'Nem sikerült: ' + (r?.error || 'ismeretlen hiba'); return false; }
+  if (!r?.ok) { $('braveMsg').textContent = 'Nem sikerült: ' + (r?.error || 'ismeretlen hiba'); load(); return false; }
   $('braveMsg').textContent = `Működik ✔ (${r.n} találat a próbakeresésre)`;
   if (r.thumb) { $('braveImg').src = r.thumb; $('braveImg').style.display = 'block'; }
+  load();
   return true;
 }
 $('saveBrave').addEventListener('click', async () => {
@@ -72,7 +81,7 @@ $('testBrave').addEventListener('click', async () => {
   testBrave(key);
 });
 $('removeBrave').addEventListener('click', async () => {
-  await chrome.storage.local.remove(['braveKey', 'braveBlockedUntil']);
+  await chrome.storage.local.remove(['braveKey', 'braveBlockedUntil', 'braveStatus']);
   await chrome.permissions.remove(BRAVE).catch(() => {});
   $('braveKey').value = '';
   $('braveImg').style.display = 'none';
@@ -83,7 +92,7 @@ $('clearCache').addEventListener('click', async () => {
   // a kézzel választott képeket megtartjuk
   const { imgCache = {} } = await chrome.storage.local.get('imgCache');
   const keep = Object.fromEntries(Object.entries(imgCache).filter(([, v]) => v.pinned));
-  await chrome.storage.local.remove(['bannedUrls', 'openverseBlockedUntil', 'wikiBlockedUntil', 'braveBlockedUntil']);
+  await chrome.storage.local.remove(['bannedUrls', 'openverseBlockedUntil', 'wikiBlockedUntil', 'braveBlockedUntil', 'braveStatus']);
   await chrome.storage.local.set({ imgCache: keep });
   load();
 });

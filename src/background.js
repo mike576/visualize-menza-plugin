@@ -13,7 +13,7 @@ const APPROX_TTL_MS = 3 * 24 * 3600 * 1000; // "hasonló kép" 3 nap múlva újr
 const MAX_CACHE = 3000;
 const SAFE_LICENSES = /^(cc0|pdm|by|by-sa|by-nd|by-nc|by-nc-sa|by-nc-nd)$/i;
 const COMMONS_LICENSE = /^(cc0|cc[ -]?by|public domain|pd\b|pdm)/i;
-const API_HEADERS = { 'Api-User-Agent': 'MenzaKepek-ChromeExtension/1.3' }; // általános, személyes adat nélkül
+const API_HEADERS = { 'Api-User-Agent': 'MenzaKepek-ChromeExtension/1.4' }; // általános, személyes adat nélkül
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 
@@ -27,7 +27,8 @@ chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     case 'clearCache': return reply(chrome.storage.local.remove([CACHE_KEY]).then(() => { cacheMem = {}; return true; }));
     case 'exportPicks': return reply(exportPicks());
     case 'importPicks': return reply(importPicks(msg.data));
-    case 'braveTest': return reply(braveTest(msg.key).catch((e) => ({ ok: false, error: String(e.message || e) })));
+    case 'braveTest': return reply(braveTest(msg.key).catch((e) => ({ ok: false, error: String(e.message || e), kind: e.kind || 'error' })));
+    case 'status': return reply(searchStatus());
     default: return false;
   }
 });
@@ -140,6 +141,7 @@ async function doLookup(key, name, en) {
 
   const settings = await getSettings();
   const errors = { n: 0 };
+  let braveFail = null; // ha a Brave nem működött (keret elfogyott, kulcshiba…), a tartalék képet jelöljük
   let best = null; // a legjobb (nem feltétlenül „jó”) jelölt
   const consider = (list) => {
     for (const c of list || []) {
@@ -153,7 +155,8 @@ async function doLookup(key, name, en) {
   if (settings.useOnline && settings.braveKey) {
     // 2b. Brave Search képkereső (saját kulccsal) – a Google-höz hasonló, valódi ételfotók.
     //     A magyar ételnevet keressük (kísérő nélkül), a Brave saját sorrendjében.
-    const r = await safe(() => brave(braveQuery(name, a), settings.braveKey, 10), errors);
+    let r = null;
+    try { r = await brave(braveQuery(name, a), settings.braveKey, 10); } catch (e) { braveFail = failInfo(e); errors.n++; console.warn('[MenzaKepek]', String(e)); }
     const top = braveBest(r, a);
     if (top) {
       const out = { ...pickFields(top), via: 'Brave' };
@@ -178,6 +181,8 @@ async function doLookup(key, name, en) {
 
   if (best?.sc.good) {
     const r = { ...pickFields(best.c), via: best.c.via, score: best.sc.score };
+    // ha a Brave nem működött, a tartalék képet NEM jegyezzük meg, hogy a keret újraindulása után Brave-kép jöjjön
+    if (braveFail) return { ...r, fallback: braveFail };
     await putCache(key, r);
     return r;
   }
@@ -187,11 +192,11 @@ async function doLookup(key, name, en) {
   if (approx) {
     const r = { ...approx, approx: true };
     if (settings.useOnline && !errors.n) await putCache(key, r);
-    return r;
+    return braveFail ? { ...r, fallback: braveFail } : r;
   }
   // "nincs kép"-et csak akkor jegyzünk meg, ha minden forrás rendben válaszolt (nem hálózati hiba / kvóta)
   if (settings.useOnline && !errors.n) await putCache(key, { none: true });
-  return null;
+  return braveFail ? { none: true, fallback: braveFail } : null;
 }
 
 /** Több jelölt a kép-választóhoz (kattintásra nyíló nagy nézet). q = a felhasználó saját keresőszava. */
@@ -220,15 +225,17 @@ async function candidates(name, en, q) {
   };
   const { braveKey, useOnline } = await getSettings();
   const useBrave = useOnline && braveKey;
+  let braveFail = null;
+  const braveTry = async (fn) => { try { return await fn(); } catch (e) { braveFail = braveFail || failInfo(e); return null; } };
   if (q && q.trim()) {
     const qq = q.trim().slice(0, 80);
     const qa = analyze(qq);
-    if (useBrave) addBrave(await safe(() => brave(qq, braveKey, 20)), qa, 200);
+    if (useBrave) addBrave(await braveTry(() => brave(qq, braveKey, 20)), qa, 200);
     add(await safe(() => commons(qq, 16)), true);
     if (qa.queries[0] && qa.queries[0] !== qq) add(await safe(() => commons(qa.queries[0], 12)), true);
   } else {
     const k = normalize(name);
-    if (useBrave) addBrave(await safe(() => brave(braveQuery(name, a), braveKey, 20)), a, 50);
+    if (useBrave) addBrave(await braveTry(() => brave(braveQuery(name, a), braveKey, 20)), a, 50);
     const d = dictMatch(k, a);
     if (d) add([{ ...d, text: d.matched + ' ' + a.type }]);
     for (const qq of a.queries.slice(0, 3)) add(await safe(() => commons(qq, 12)));
@@ -237,7 +244,7 @@ async function candidates(name, en, q) {
     if (kw) add([{ ...kw, text: kw.matched }]);
   }
   out.sort((x, y) => y.score - x.score);
-  return { items: out.slice(0, 15), queries: a.queries.slice(0, 3) };
+  return { items: out.slice(0, 15), queries: a.queries.slice(0, 3), fallback: braveFail };
 }
 
 async function safe(fn, errors) {
@@ -289,8 +296,8 @@ function limiter(minGapMs) {
 const openverseSlot = limiter(1100); // max 1 kérés/mp
 const wikiSlot = limiter(700);
 async function blocked(k) { return Date.now() < ((await chrome.storage.local.get(k))[k] || 0); }
-async function block(k, res, dflt) {
-  const ra = Math.min(Number(res.headers.get('retry-after')) || dflt, 24 * 3600);
+async function block(k, res, dflt, maxSec) {
+  const ra = Math.min(Number(res.headers.get('retry-after')) || dflt, maxSec || 24 * 3600);
   await chrome.storage.local.set({ [k]: Date.now() + ra * 1000 });
   return ra;
 }
@@ -407,6 +414,15 @@ function braveQuery(name, a) {
   const okMain = main.length >= 2 || (main.length === 1 && main[0].length >= 8);
   return (okMain ? main : words).join(' ').toLowerCase().slice(0, 100);
 }
+// havi keret vs. másodperces korlát: a Brave 429-es válaszában a meta.quota_current / quota_limit,
+// vagy a havi X-RateLimit-Remaining = 0 jelzi, hogy a keret fogyott el
+function isQuota(res, body) {
+  const m = body?.error?.meta || {};
+  if (m.quota_limit != null && m.quota_current != null && Number(m.quota_current) >= Number(m.quota_limit)) return true;
+  if (/QUOTA/i.test(String(body?.error?.code || ''))) return true;
+  const rem = rlPair(res, 'x-ratelimit-remaining');
+  return rem.length > 1 && rem[rem.length - 1] <= 0;
+}
 function braveBad(c, a) {
   const sc = score(c.text, a);
   return sc.bad || c.confidence === 'low';
@@ -428,31 +444,113 @@ async function braveErr(res) {
   const j = await res.json().catch(() => ({}));
   const e = j.error || {};
   const code = String(e.code || '');
-  return { code: code || String(res.status), detail: String(e.detail || code || res.status).slice(0, 160), auth: /TOKEN|SUBSCRIPTION|AUTH/i.test(code) || e.meta?.component === 'authentication' };
+  return { code: code || String(res.status), detail: String(e.detail || code || res.status).slice(0, 160), meta: e.meta || {},
+    auth: /TOKEN|SUBSCRIPTION|AUTH/i.test(code) || e.meta?.component === 'authentication' };
 }
+
+// ---- a Brave állapota: a panel és a beállítások oldal ebből írja ki, ha a keresés nem működik ----
+// kind: 'quota' (elfogyott a havi keret) | 'rate' (túl sok kérés) | 'key' (kulcshiba) | 'perm' (nincs engedély) | 'error'
+const BRAVE_STATUS_KEY = 'braveStatus';
+const KEY_ERR_PAUSE_S = 10 * 60; // rossz kulccsal 10 percig nem próbálkozunk minden ételnél újra
+function braveError(kind, msg, until) {
+  const e = new Error(msg);
+  e.kind = kind;
+  e.until = until || 0;
+  return e;
+}
+function failInfo(e) {
+  return { src: 'Brave', kind: e?.kind || 'error', msg: String(e?.message || e).slice(0, 200), until: e?.until || 0 };
+}
+async function setBraveStatus(st) {
+  const cur = (await chrome.storage.local.get(BRAVE_STATUS_KEY))[BRAVE_STATUS_KEY];
+  if (!st && !cur) return;
+  if (st) await chrome.storage.local.set({ [BRAVE_STATUS_KEY]: { ...st, ts: Date.now() } });
+  else await chrome.storage.local.remove(BRAVE_STATUS_KEY);
+}
+async function braveFailWith(kind, msg, untilMs) {
+  const e = braveError(kind, msg, untilMs);
+  if (untilMs) await chrome.storage.local.set({ [BRAVE_BLOCK_KEY]: untilMs });
+  await setBraveStatus(failInfo(e));
+  throw e;
+}
+// X-RateLimit-* fejlécek: "másodperces, havi" párok, pl. Remaining: "0, 14999", Reset: "1, 1419704"
+function rlPair(res, h) {
+  return String(res.headers.get(h) || '').split(',').map((x) => Number(x.trim())).filter((x) => Number.isFinite(x));
+}
+function monthlyReset(res) {
+  const r = rlPair(res, 'x-ratelimit-reset');
+  return r.length > 1 ? r[r.length - 1] : 0;
+}
+const huDate = (ms) => new Date(ms).toLocaleDateString('hu-HU', { month: 'long', day: 'numeric' }); // „december 31.”
+async function searchStatus() {
+  const { braveKey, useOnline } = await getSettings();
+  if (!useOnline || !braveKey) return { brave: null };
+  const s = await chrome.storage.local.get([BRAVE_STATUS_KEY, BRAVE_BLOCK_KEY]);
+  const st = s[BRAVE_STATUS_KEY];
+  if (!st) return { brave: { ok: true } };
+  // a lejárt szünet már nem hiba (a következő keresés újra a Brave-vel megy)
+  if (st.until && st.until < Date.now()) return { brave: { ok: true } };
+  return { brave: { ok: false, ...st } };
+}
+
 async function brave(q, key, count) {
-  if (!(await chrome.permissions.contains(BRAVE_ORIGIN))) throw new Error('Brave: nincs engedély');
-  if (await blocked(BRAVE_BLOCK_KEY)) throw new Error('Brave szünet (429)');
+  if (!(await chrome.permissions.contains(BRAVE_ORIGIN))) {
+    await braveFailWith('perm', 'Brave: nincs engedély az api.search.brave.com eléréséhez – a beállításoknál nyomd meg újra a Mentést');
+  }
+  const until = (await chrome.storage.local.get(BRAVE_BLOCK_KEY))[BRAVE_BLOCK_KEY] || 0;
+  if (Date.now() < until) {
+    const st = (await chrome.storage.local.get(BRAVE_STATUS_KEY))[BRAVE_STATUS_KEY];
+    throw braveError(st?.kind || 'rate', st?.msg || 'Brave szünet', until);
+  }
   const mk = q + '|' + count;
   if (braveMem.has(mk)) return braveMem.get(mk);
-  let res = await braveFetch(q, key, count, braveLocale);
+  let res;
+  try {
+    res = await braveFetch(q, key, count, braveLocale);
+    if (res.status === 429 && (Number(res.headers.get('retry-after')) || 1) <= 3) {
+      // csak a másodperces korlát – egyszer, kis szünet után újrapróbáljuk
+      const body = await res.clone().json().catch(() => ({}));
+      if (!isQuota(res, body)) {
+        await new Promise((r) => setTimeout(r, 1500));
+        res = await braveFetch(q, key, count, braveLocale);
+      }
+    }
+  } catch (e) {
+    await braveFailWith('error', 'Brave: nem érhető el (hálózati hiba)');
+  }
   if (res.status === 422) {
     const err = await braveErr(res);
-    if (err.auth) throw new Error('Brave: a kulcsot nem fogadta el (' + err.code + '). Ellenőrizd, hogy a teljes kulcsot másoltad-e be, szóköz nélkül.');
+    if (err.auth) await braveFailWith('key', 'Brave: a kulcsot nem fogadta el (' + err.code + '). Ellenőrizd, hogy a teljes kulcsot másoltad-e be, szóköz nélkül.', Date.now() + KEY_ERR_PAUSE_S * 1000);
     // nem a kulcs a hiba, hanem egy paraméter (pl. az ország/nyelv nem támogatott) → világszintű keresés nyelvszűrő nélkül
     if (braveLocale) {
       braveLocale = false;
       res = await braveFetch(q, key, count, false);
-      if (res.status === 422) throw new Error('Brave 422: ' + (await braveErr(res)).detail);
-    } else throw new Error('Brave 422: ' + err.detail);
+      if (res.status === 422) await braveFailWith('error', 'Brave 422: ' + (await braveErr(res)).detail);
+    } else await braveFailWith('error', 'Brave 422: ' + err.detail);
   }
-  if (res.status === 429) throw new Error('Brave 429, szünet ' + (await block(BRAVE_BLOCK_KEY, res, 60)) + ' mp');
-  if (res.status === 401 || res.status === 403) {
+  if (res.status === 429) {
+    const body = await res.json().catch(() => ({}));
+    if (isQuota(res, body)) {
+      const sec = monthlyReset(res) || Number(res.headers.get('retry-after')) || 24 * 3600;
+      const u = Date.now() + Math.min(sec, 32 * 24 * 3600) * 1000;
+      await braveFailWith('quota', 'Elfogyott a Brave keresési kerete, újra működik: ' + huDate(u), u);
+    }
+    const sec = Math.min(Number(res.headers.get('retry-after')) || 60, 3600);
+    await braveFailWith('rate', 'A Brave most túl sok kérést kapott, ' + Math.ceil(sec / 60) + ' perc múlva újrapróbálja', Date.now() + sec * 1000);
+  }
+  if (res.status === 401 || res.status === 403 || res.status === 402) {
     const err = await braveErr(res);
-    throw new Error('Brave: a kulcs nem használható (' + res.status + (err.code ? ', ' + err.code : '') + ')');
+    await braveFailWith(res.status === 402 ? 'quota' : 'key', 'Brave: a kulcs nem használható (' + res.status + (err.code ? ', ' + err.code : '') + ')', Date.now() + KEY_ERR_PAUSE_S * 1000);
   }
-  if (!res.ok) throw new Error('Brave ' + res.status);
+  if (!res.ok) await braveFailWith('error', 'Brave hiba (' + res.status + ')');
   const data = await res.json();
+  // sikeres válasz: ha ez volt a havi keret utolsó lekérdezése, előre jelezzük (a többi étel már tartalékból jön)
+  const rem = rlPair(res, 'x-ratelimit-remaining');
+  if (rem.length > 1 && rem[rem.length - 1] <= 0) {
+    const u = Date.now() + Math.min(monthlyReset(res) || 24 * 3600, 32 * 24 * 3600) * 1000;
+    await chrome.storage.local.set({ [BRAVE_BLOCK_KEY]: u });
+    await setBraveStatus({ src: 'Brave', kind: 'quota', msg: 'Elfogyott a Brave keresési kerete, újra működik: ' + huDate(u), until: u });
+  } else await setBraveStatus(null);
   if (data?.extra?.might_be_offensive) return [];
   const list = (data.results || [])
     .filter((it) => /^https:\/\//.test(it.thumbnail?.src || ''))
@@ -477,6 +575,9 @@ async function brave(q, key, count) {
 }
 async function braveTest(key) {
   // a beállítások oldal „Kulcs kipróbálása” gombja – egy ártalmatlan próbakeresés
+  // új / javított kulcsnál a korábbi hiba és szünet ne akadályozza a próbát
+  await chrome.storage.local.remove([BRAVE_BLOCK_KEY, BRAVE_STATUS_KEY]);
+  braveMem.clear();
   const r = await brave('paradicsomleves', key, 3);
   return { ok: true, n: r.length, thumb: r[0]?.thumb || '' };
 }

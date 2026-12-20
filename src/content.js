@@ -189,6 +189,28 @@
     return results.get(name);
   }
 
+  // ---------- „nem működött a keresés” jelzés ----------
+  // Ha a Brave keresés nem ment (elfogyott a keret, kulcshiba, hálózat), a képek tartalék forrásból jönnek –
+  // ezt a panel tetején egy sárga sáv és a képeken a „tartalék” címke jelzi.
+  let warnEl = null;
+  function showWarn(fb) {
+    if (!warnEl || !fb) return;
+    const why = fb.kind === 'quota' ? 'Elfogyott a Brave keresési kerete' :
+      fb.kind === 'rate' ? 'A Brave most túl sok kérést kapott' :
+      fb.kind === 'key' ? 'A Brave nem fogadta el a kulcsot' :
+      fb.kind === 'perm' ? 'A Brave-hez nincs engedély' : 'A Brave keresés most nem működött';
+    const when = fb.kind === 'quota' && fb.until ? ` (újra működik: ${new Date(fb.until).toLocaleDateString('hu-HU', { month: 'long', day: 'numeric' })})` : '';
+    warnEl.replaceChildren(el('b', null, `⚠️ ${why}${when}`),
+      document.createTextNode(' A képek most tartalék forrásból jönnek (szótár, Wikimedia), ezért pontatlanabbak lehetnek.'));
+    warnEl.title = fb.msg || '';
+    warnEl.hidden = false;
+  }
+  function checkStatus() {
+    chrome.runtime.sendMessage({ type: 'status' }).then((s) => {
+      if (s?.brave && !s.brave.ok) showWarn(s.brave);
+    }).catch(() => {});
+  }
+
   // ---------- megjelenítés ----------
   let host = null, shadow = null, panel = null;
   function ensurePanel() {
@@ -258,7 +280,10 @@
     badge.append(el('span', 'letter', cell.letter), el('span', 'blabel', 'menü'));
     badge.title = `Az egér a(z) „${cell.letter}” menü fölött áll`;
     head.append(logo, title, badge);
-    panel.append(head);
+    warnEl = el('div', 'warn');
+    warnEl.hidden = true;
+    panel.append(head, warnEl);
+    checkStatus();
 
     for (const g of groups) {
       panel.append(el('div', 'meal', g.meal));
@@ -286,9 +311,13 @@
       credit.replaceChildren();
       box.onclick = null;
       box.classList.remove('zoom');
-      if (!r) {
+      if (r?.fallback) showWarn(r.fallback);
+      if (!r || !r.thumb) {
+        const fb = r?.fallback;
+        r = null;
         box.replaceChildren(el('span', 'ph', emojiFor(name)));
-        credit.append(el('span', 'muted', 'nincs kép – kattints és keress'));
+        if (fb) box.append(el('span', 'fb', '⚠ nem ment a keresés'));
+        credit.append(el('span', 'muted', fb ? 'a keresés nem működött – kattints' : 'nincs kép – kattints és keress'));
         box.classList.add('zoom');
         box.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); openModal(name, null, (nr) => {
           results.set(name, Promise.resolve(nr));
@@ -308,7 +337,11 @@
         if (ar > 1.7 || ar < 0.6) img.classList.add('fit');
       };
       box.replaceChildren(img);
-      if (r.approx) box.append(el('span', 'approx', 'hasonló kép'));
+      if (r.fallback) {
+        const t = el('span', 'fb', '⚠ tartalék kép');
+        t.title = 'A Brave keresés nem működött, ezért ez tartalék kép. ' + (r.fallback.msg || '');
+        box.append(t);
+      } else if (r.approx) box.append(el('span', 'approx', 'hasonló kép'));
       if (r.pinned) box.append(el('span', 'pinned', '✓'));
       box.classList.add('zoom');
       box.title = 'Kattints rá – nagyobb kép és más képek közül választhatsz';
@@ -487,7 +520,13 @@
       grid.classList.remove('loading');
       grid.replaceChildren();
       const items = (res && res.items) || [];
+      if (res?.fallback) {
+        showWarn(res.fallback);
+        const w = el('div', 'hint warn2', '⚠️ A Brave keresés nem működött (' + (res.fallback.msg || 'ismeretlen hiba') + '). Most csak a szabad képtárak találatai látszanak.');
+        grid.append(w);
+      }
       if (!items.length) {
+        if (res?.fallback) return;
         grid.append(el('div', 'hint', res && res.error ? 'Most nem érhető el a képkereső, próbáld később. 🙂'
           : 'A szabad képtárakban nincs jó kép erre az ételre. Próbálj más szót, vagy illessz be saját képet (lent). 🙂'));
         return;
@@ -624,6 +663,12 @@
   .glink:hover { background: #eaf4fd; }
   .drop { border: 2px dashed #b86fd6; border-radius: 12px; padding: 12px; text-align: center; color: #6b5a7a; background: #faf5fd; }
   .drop.over, .drop:focus { outline: none; background: #f0e2f8; border-color: #7b2f9e; }
+  .warn { background: #fff4d6; border: 2px solid #f2b84b; color: #6b4a00; border-radius: 10px;
+    padding: 5px 9px; font-size: 12px; margin: 0 0 8px; }
+  .warn[hidden] { display: none; }
+  .fb { position: absolute; left: 4px; bottom: 4px; background: #f2b84b; color: #3d2a00;
+    font-size: 10px; font-weight: 800; border-radius: 6px; padding: 1px 5px; }
+  .hint.warn2 { color: #6b4a00; background: #fff4d6; border-radius: 10px; padding: 8px; }
   .foot { font-size: 10px; color: #9a8ba8; margin-top: 8px; text-align: right; }
   `;
 })();

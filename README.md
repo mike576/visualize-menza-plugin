@@ -50,6 +50,20 @@ valódi ételfotókat ad (receptoldalak képei), magyar ételnévre is.
   automatikusan `country=ALL`-ra vált nyelvszűrő nélkül, és újrapróbálja.
 - Beillesztéskor a szóközöket, sortöréseket, idézőjeleket és láthatatlan karaktereket a bővítmény kiszűri.
 
+**Ha nem működik a Brave keresés (új, 1.4):**
+- Ha **elfogy a keresési keret** (a Brave 429-et ad, és a havi keret 0), vagy a kulcs hibás, a hálózat nem elérhető,
+  a bővítmény ezt jelzi:
+  - a panel tetején sárga sáv: *„⚠️ Elfogyott a Brave keresési kerete (újra működik: december 31.). A képek most
+    tartalék forrásból jönnek…”*,
+  - a tartalékból jövő képeken **„⚠ tartalék kép”** címke, kép nélkül *„⚠ nem ment a keresés”*,
+  - a képválasztóban és a beállítások oldalon ugyanez a figyelmeztetés.
+- Ilyenkor a képek a szótárból és a szabad képtárakból (Wikimedia Commons, Wikipédia, Openverse) jönnek.
+- Ezeket a tartalékképeket a bővítmény **nem jegyzi meg**, így amikor a keret újraindul (a Brave `X-RateLimit-Reset`
+  fejléce szerinti időpontban), az ételek újra Brave-képet kapnak, és a jelzés eltűnik.
+- A keret elfogyása után a bővítmény a visszaállásig nem küld több kérést a Brave-nek; rossz kulcsnál 10 percig szünetel.
+  Új kulcs mentése vagy a „Kulcs kipróbálása” gomb a szünetet azonnal megszünteti.
+- A másodperces korlát (1 kérés/mp) miatti 429-nél egyszer, 1,5 mp múlva újrapróbálja.
+
 ## Kattintás egy képre (új, 1.1)
 Egy ételképre kattintva **nagy nézet** nyílik:
 - nagyban látszik a kép a forrással, a szerzővel és a licenccel;
