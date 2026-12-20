@@ -42,8 +42,8 @@ Saját szervert nem üzemeltetünk. A tárhelybe csak ételnév + kép-link + fo
 2. Az **Osztálykód** mezőbe illeszd be a kimásolt `firebaseConfig` részletet → **Mentés**.
 3. Pipáld be: **Admin vagyok**, írd be az admin jelszót → **Belépés**.
 4. **Saját választásaim feltöltése a közös tárhelyre** – a gépeden lévő kiválasztott képek (pl. a 84) felkerülnek.
-   A link nélkül beillesztett képeket a gomb név szerint felsorolja: ezek csak a te gépeden maradnak,
-   ezeknél kattints a képre és válassz újat (vagy másold be újra „Kép másolása” menüponttal).
+   A link nélkül beillesztett képek (2.2-től) kicsinyített másolatként kerülnek fel. Ha egy képet nem sikerül
+   elég kicsire tömöríteni, a gomb név szerint kiírja: ennél kattints a képre és válassz újat.
 5. **Osztálykód másolása** – ezt küldd el a szülőknek (pl. az osztály csoportjába), **a jelszót külön üzenetben**.
 
 ## A szülők teendője

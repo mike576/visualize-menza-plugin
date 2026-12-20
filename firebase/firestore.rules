@@ -1,7 +1,8 @@
 rules_version = '2';
 // Menza Kepek - kozos keptar szabalyai (Firebase Console > Firestore > Rules > ide bemasolni > Publish).
 // Csak a ket fiok (szulo = kozos osztalyjelszo, admin) olvashat es irhat. Mas fiok semmit nem lat.
-// Csak etelnev + https kep-link + forras/licenc tarolhato; data:-kep, szemelyes adat, egyeb mezo nem.
+// Csak etelnev + kep (https link, vagy 2.2-tol kicsinyitett JPEG/PNG/WebP, max. 200 000 karakter) + forras/licenc tarolhato.
+// Szemelyes adat, egyeb mezo nem.
 // 2.1-tol: nevtelen gepszamlalo a "devices" gyujtemenyben (lent).
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -12,10 +13,13 @@ service cloud.firestore {
 
     function str(v, n) { return v is string && v.size() <= n; }
     function link(v) { return v is string && v.size() <= 2000 && (v == '' || v.matches('https://[^\\s]+')); }
+    function img(v) {
+      return link(v) || (v is string && v.size() <= 200000 && v.matches('data:image/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+'));
+    }
     function pick(p) {
       return p is map
         && p.keys().hasOnly(['name', 'thumb', 'big', 'page', 'author', 'license', 'licenseUrl', 'source', 'via'])
-        && link(p.get('thumb', '')) && link(p.get('big', '')) && link(p.get('page', '')) && link(p.get('licenseUrl', ''))
+        && img(p.get('thumb', '')) && link(p.get('big', '')) && link(p.get('page', '')) && link(p.get('licenseUrl', ''))
         && str(p.get('name', ''), 2000) && str(p.get('author', ''), 200) && str(p.get('license', ''), 200)
         && str(p.get('source', ''), 200) && str(p.get('via', ''), 200);
     }

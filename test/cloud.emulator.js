@@ -74,8 +74,9 @@ const B = (b) => ({ booleanValue: b });
   d = await c.undo(k1);
   assert.strictEqual(d.thumb, img1.thumb, 'visszaállítás');
   assert.strictEqual(d.prev.thumb, img2.thumb);
-  // beillesztett kép: csak linkként (ha van eredeti https cím), különben marad a gépen
-  await assert.rejects(c.put('x', 'X', { thumb: 'data:image/jpeg;base64,AAAA' }), (e) => e.kind === 'noLink');
+  // beillesztett kép link nélkül: kicsinyített másolatként megy fel (2.2)
+  assert.strictEqual((await c.put('x', 'X', { thumb: 'data:image/jpeg;base64,AAAA' })).thumb, 'data:image/jpeg;base64,AAAA');
+  await assert.rejects(c.put('y', 'Y', { thumb: 'data:image/jpeg;base64,' + 'A'.repeat(160000) }), (e) => e.kind === 'noLink');
 
   // a gépen lévő választások feltöltése (a meglévő közös képet nem írja felül)
   const local = {
@@ -85,7 +86,8 @@ const B = (b) => ({ booleanValue: b });
     'lencsefőzelék': { thumb: 'data:image/jpeg;base64,CCCC', name: 'Lencsefőzelék' },
   };
   const up = await c.uploadAll(local, (k, v) => v.name);
-  assert.deepStrictEqual(up, { uploaded: 2, skipped: 1, localOnly: ['Lencsefőzelék'] });
+  assert.deepStrictEqual(up, { uploaded: 3, skipped: 1, localOnly: [] });
+  assert.strictEqual((await c.get('lencsefőzelék')).thumb, 'data:image/jpeg;base64,CCCC', 'link nélküli beillesztett kép másolatként');
   assert.strictEqual((await c.get('brokkolikrémleves')).thumb, 'https://example.org/brokkoli.jpg', 'beillesztett kép linkként');
   assert.strictEqual((await c.get(k1)).thumb, img1.thumb, 'a közös kép nem íródott felül');
 
@@ -96,8 +98,8 @@ const B = (b) => ({ booleanValue: b });
   await c.signIn('osztaly-jelszo-1');
   assert.strictEqual((await c.get(k1)).thumb, img1.thumb);
   assert.strictEqual((await c.get('rakott kelkáposzta')).thumb, 'https://imgs.search.brave.com/rk.jpg');
-  assert.strictEqual(await c.get('lencsefőzelék'), null);
-  assert.strictEqual((await c.status()).count, 3);
+  assert.strictEqual((await c.get('lencsefőzelék')).thumb, 'data:image/jpeg;base64,CCCC');
+  assert.strictEqual((await c.status()).count, 5);
   // a szülő nem zárolhat
   await assert.rejects(c.setLock(k1, true), (e) => e.kind === 'denied');
 
@@ -112,8 +114,8 @@ const B = (b) => ({ booleanValue: b });
 
   // ---- vissza az 1. szülőhöz: a zárolt képet nem írhatja át (kliens és szabály szinten sem) ----
   c = use(A);
-  // csak a legutóbbi szinkron óta változott dokumentumok jönnek le (a 2 saját feltöltés + a zárolás)
-  assert.strictEqual((await c.sync(true)).changed, 3, 'csak a változott dokumentumok jönnek le');
+  // csak a legutóbbi szinkron óta változott dokumentumok jönnek le (a 3 saját feltöltés + a zárolás)
+  assert.strictEqual((await c.sync(true)).changed, 4, 'csak a változott dokumentumok jönnek le');
   assert.strictEqual((await c.get(k1)).locked, true);
   await assert.rejects(c.put(k1, 'Csurgatott tésztaleves', img2), (e) => e.kind === 'locked');
   // szabályszintű próbák nyers REST-hívással
@@ -122,7 +124,9 @@ const B = (b) => ({ booleanValue: b });
   const base = { name: S('Csurgatott tésztaleves'), thumb: S(img2.thumb), locked: B(false), deleted: B(false) };
   assert.strictEqual((await rawWrite(tokP, id1, base)).status, 403, 'zárolt kép felülírása tiltott');
   const id2 = c.docId('uj etel');
-  assert.strictEqual((await rawWrite(tokP, id2, { ...base, thumb: S('data:image/jpeg;base64,AAAA') })).status, 403, 'data:-kép tiltott');
+  assert.strictEqual((await rawWrite(tokP, id2, { ...base, thumb: S('data:text/html;base64,AAAA') })).status, 403, 'nem-kép data: tiltott');
+  assert.strictEqual((await rawWrite(tokP, id2, { ...base, thumb: S('data:image/jpeg;base64,' + 'A'.repeat(200001)) })).status, 403, 'túl nagy kép tiltott');
+  assert.strictEqual((await rawWrite(tokP, id2, { ...base, thumb: S('data:image/jpeg;base64,' + 'A'.repeat(199000)) })).status, 200, 'kicsinyített kép engedett');
   assert.strictEqual((await rawWrite(tokP, id2, { ...base, email: S('valaki@example.com') })).status, 403, 'extra mező tiltott');
   assert.strictEqual((await rawWrite(tokP, id2, { ...base, locked: B(true) })).status, 403, 'szülő nem zárolhat');
   assert.strictEqual((await rawWrite(tokP, id2, base)).status, 200, 'érvényes írás megy');

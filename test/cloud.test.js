@@ -13,8 +13,10 @@ const snippet = `const firebaseConfig = {\n  apiKey: "${cfg.apiKey}",\n  authDom
 assert.deepStrictEqual(C.decodeCode(snippet), { projectId: cfg.projectId, apiKey: cfg.apiKey });
 for (const k of ['rakott kelkáposzta', 'a/b.c', 'tészta köret']) assert.strictEqual(C.keyOf(C.docId(k)), k);
 assert.ok(/^d_[A-Za-z0-9_-]+$/.test(C.docId('csiberagú leves / 2.')));
-// beillesztett kép: csak az eredeti https link osztható meg
-assert.strictEqual(C.shareable({ thumb: 'data:image/jpeg;base64,AA' }), null);
+// beillesztett kép: eredeti https link, ha van; különben a (kicsinyített) data:-kép
+assert.strictEqual(C.shareable({ thumb: 'data:image/jpeg;base64,AA' }).thumb, 'data:image/jpeg;base64,AA');
+assert.strictEqual(C.shareable({ thumb: 'data:image/jpeg;base64,AA' }).big, '');
+assert.strictEqual(C.shareable({ thumb: 'data:text/html;base64,AA' }), null);
 assert.strictEqual(C.shareable({ thumb: 'data:image/jpeg;base64,AA', orig: 'https://x.hu/a.jpg' }).thumb, 'https://x.hu/a.jpg');
 assert.strictEqual(C.shareable({ thumb: 'http://x.hu/a.jpg' }), null);
 console.log('cloud tests OK');

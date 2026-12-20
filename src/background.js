@@ -108,7 +108,7 @@ async function pick(name, item) {
   await putCache(normalize(name), { ...clean, name: String(name).slice(0, 200), pinned: true, via: 'saját választás' });
   const local = { ...clean, pinned: true, via: 'saját választás' };
   if (!(await Cloud.session()).signedIn) return local;
-  // közös képtár: a választás mindenkinél megjelenik (beillesztett kép csak linkként, ha van eredeti címe)
+  // közös képtár: a választás mindenkinél megjelenik (beillesztett kép: link, vagy kicsinyített másolat)
   try {
     return cloudView(await Cloud.put(normalize(name), name, clean));
   } catch (e) {

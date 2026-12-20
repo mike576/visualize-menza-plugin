@@ -1,6 +1,6 @@
 // Közös képtár (felhő): az osztály szülei közösen választják ki az ételek képét.
 // Google Firebase (Firestore + Authentication) a hivatalos REST API-n át – saját szerver nincs.
-// A felhőbe CSAK ételnév + kép-hivatkozás (https link) + forrás/licenc kerül. Név, e-mail, gyerekadat soha.
+// A felhőbe CSAK ételnév + kép (https link, vagy link nélküli beillesztett képnél kicsinyített másolat) + forrás/licenc kerül. Név, e-mail, gyerekadat soha.
 // Belépés: egy közös osztályjelszó (szülő-fiók) vagy az admin jelszava. A jelszót nem tároljuk,
 // csak a Firebase frissítő tokenjét (refresh token) – jelszócsere után mindenkinek újra be kell lépnie.
 (function (root) {
@@ -231,12 +231,46 @@
 
   // ---------- írás ----------
   const pickOf = (o) => Object.fromEntries(FIELDS.map((f) => [f, typeof o?.[f] === 'string' ? o[f].slice(0, f === 'name' || /thumb|big|page|licenseUrl/.test(f) ? 2000 : 200) : '']));
-  /** A kép https-hivatkozása (beillesztett képnél az eredeti link, ha van); data:-kép a felhőbe nem kerül. */
+  // Beillesztett kép eredeti link nélkül (2.2-től): helyben kicsinyített JPEG másolatként kerül a közös tárba.
+  const DATA_RE = /^data:image\/(jpeg|png|webp);base64,[A-Za-z0-9+/=]+$/;
+  const DATA_MAX = 150000; // karakter (~110 KB kép) – a Firestore-szabály 200 000-ig enged
+  /** A kép megosztható változata: https link, vagy (link nélküli beillesztett képnél) kicsinyített data:-kép. */
   function shareable(item) {
     const https = (u) => typeof u === 'string' && /^https:\/\//.test(u) && u.length <= 2000;
     if (https(item?.thumb)) return { ...item, big: https(item.big) ? item.big : item.thumb };
     if (https(item?.orig)) return { ...item, thumb: item.orig, big: item.orig };
+    if (typeof item?.thumb === 'string' && DATA_RE.test(item.thumb)) return { ...item, big: '' };
     return null;
+  }
+  async function shrink(url) {
+    if (url.length <= DATA_MAX) return url;
+    if (typeof OffscreenCanvas === 'undefined' || typeof createImageBitmap === 'undefined') return null;
+    try {
+      const [head, b64] = url.split(',');
+      const bmp = await createImageBitmap(new Blob([Uint8Array.from(atob(b64), (ch) => ch.charCodeAt(0))], { type: head.slice(5, head.indexOf(';')) }));
+      for (const side of [640, 480, 360]) {
+        const k = Math.min(1, side / Math.max(bmp.width, bmp.height));
+        const cv = new OffscreenCanvas(Math.max(1, Math.round(bmp.width * k)), Math.max(1, Math.round(bmp.height * k)));
+        const g = cv.getContext('2d');
+        g.fillStyle = '#fff'; g.fillRect(0, 0, cv.width, cv.height);
+        g.drawImage(bmp, 0, 0, cv.width, cv.height);
+        for (const q of [0.8, 0.65, 0.5]) {
+          const b = await cv.convertToBlob({ type: 'image/jpeg', quality: q });
+          const bin = new Uint8Array(await b.arrayBuffer());
+          let s = '';
+          for (let i = 0; i < bin.length; i += 0x8000) s += String.fromCharCode(...bin.subarray(i, i + 0x8000));
+          const out = 'data:image/jpeg;base64,' + btoa(s);
+          if (out.length <= DATA_MAX) return out;
+        }
+      }
+    } catch { /* nem sikerült */ }
+    return null;
+  }
+  async function prepare(item) {
+    const it = shareable(item);
+    if (!it || !/^data:/.test(it.thumb)) return it;
+    const thumb = await shrink(it.thumb);
+    return thumb ? { ...it, thumb, big: '' } : null;
   }
   function writeOf(c, key, data) {
     return {
@@ -258,8 +292,8 @@
   const prevOf = (d) => (d && !d.deleted && d.thumb ? pickOf(d) : null);
   /** Új közös választás. Az előző kép a „prev” mezőben megmarad (visszaállítható). */
   async function put(key, name, item) {
-    const it = shareable(item);
-    if (!it) throw cloudError('noLink', 'no https link');
+    const it = await prepare(item);
+    if (!it) throw cloudError('noLink', 'image too large');
     await sync().catch(() => {});
     const cur = (await mirror())[key];
     if (cur?.locked && (await session()).role !== 'admin') throw cloudError('locked', 'locked');
@@ -301,14 +335,19 @@
     for (const [key, item] of Object.entries(picks || {})) {
       const name = (nameOf && nameOf(key, item)) || item.name || key;
       if (m[key] && !m[key].deleted && m[key].thumb) { out.skipped++; continue; }
-      const it = shareable(item);
+      const it = await prepare(item);
       if (!it) { out.localOnly.push(name); continue; }
       writes.push({ key, data: { ...pickOf({ ...it, name }), locked: false, deleted: false, prev: null } });
     }
-    for (let i = 0; i < writes.length; i += 100) {
-      await commit(writes.slice(i, i + 100));
-      out.uploaded += Math.min(100, writes.length - i);
+    // egy kérés legfeljebb ~10 MB lehet: a képes (data:) bejegyzések kisebb csomagokban mennek
+    let batch = [], size = 0;
+    const flush = async () => { if (batch.length) { await commit(batch); out.uploaded += batch.length; batch = []; size = 0; } };
+    for (const w of writes) {
+      const n = w.data.thumb.length + 1000;
+      if (batch.length >= 100 || size + n > 4000000) await flush();
+      batch.push(w); size += n;
     }
+    await flush();
     return out;
   }
 
@@ -380,7 +419,7 @@
   async function shareCode() { const c = await getConfig(); return c ? encodeCode(c) : ''; }
 
   const api = { getConfig, setCode, decodeCode, encodeCode, signIn, signOut, session, sync, get, put, undo, setLock, remove,
-    uploadAll, status, shareCode, shareable, docId, keyOf, setTestHosts, mirror, ping, setCounting, deviceStats, deviceId };
+    uploadAll, status, shareCode, shareable, prepare, docId, keyOf, setTestHosts, mirror, ping, setCounting, deviceStats, deviceId };
   root.MenzaCloud = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

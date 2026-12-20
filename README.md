@@ -29,8 +29,9 @@ a menü-tooltip **alatt** megjelenik egy barátságos panel:
   (a szülők nem írhatják át) és **🗑 törölhet**.
 - **Meglévő választások feltöltése:** beállítások → **Saját választásaim feltöltése a közös tárhelyre**. A felhőben
   már meglévő ételt nem írja felül.
-- **Beillesztett képek csak linkként:** a közös tárba csak https-link kerül. A „Kép másolása” + Ctrl+V a kép eredeti
-  címét is megjegyzi (2.0-tól); ha nincs link, a kép csak a saját gépen marad.
+- **Beillesztett képek:** ha a „Kép másolása” + Ctrl+V a kép eredeti címét is hozta, csak a link kerül a közös tárba.
+  Ha nincs link (2.2-től), a kép helyben kicsinyített JPEG-másolata (legfeljebb kb. 110 KB) kerül fel. Ezek receptoldalak
+  fotói: csak a jelszóval védett, zárt szülői csoportban láthatók, „csak személyes használatra” jelöléssel.
 - **Tárhely:** Google Firebase (Firestore + Authentication, ingyenes Spark csomag, EU-régió), a hivatalos REST API-n át.
   Saját szerver nincs. Beállítás: [`firebase/SETUP.md`](firebase/SETUP.md); szabályok: [`firebase/firestore.rules`](firebase/firestore.rules).
 - **Adat:** csak ételnév, kép-link, forrás, szerző, licenc. Név, e-mail, gyerekadat, IP-napló a bővítmény részéről nincs.
@@ -183,9 +184,9 @@ Ha nem érhető el, a bővítmény fordítás nélkül működik.
 - `node test/parse.test.js` – a tooltip-szöveg feldolgozásának tesztjei (a 3 valódi képernyőkép szövegével).
 - `node test/query.test.js` – a szóelemző és a találat-pontozó tesztjei (a képernyőképek ételeivel).
 - `node test/i18n.test.js` – a magyar és az angol szövegkészlet teljes-e, és minden használt kulcs létezik-e.
-- `node test/cloud.test.js` – osztálykód, dokumentumazonosító, „csak link” szabály.
+- `node test/cloud.test.js` – osztálykód, dokumentumazonosító, megosztható kép (link vagy kicsinyített másolat).
 - `cd firebase && npx firebase emulators:exec --project demo-menza --only auth,firestore "node ../test/cloud.emulator.js"` –
-  a közös képtár és a Firestore-szabályok teljes tesztje a Firebase emulátoron (két szülő + admin, zárolás, idegen fiók, data:-kép tiltása). Java 25+ kell.
+  a közös képtár és a Firestore-szabályok teljes tesztje a Firebase emulátoron (két szülő + admin, zárolás, idegen fiók, nem-kép és túl nagy data:-kép tiltása). Java 25+ kell.
 - `src/dictionary.js` generált fájl (Wikipédia-szócikkek fő képei + Commons metaadat).
 
 ## English
