@@ -1,8 +1,8 @@
 rules_version = '2';
-// Menza Képek – közös képtár szabályai (Firebase Console → Firestore → Rules → ide bemásolni → Publish).
-// Csak a két fiók (szülő = közös osztályjelszó, admin) olvashat és írhat. Más fiók semmit nem lát.
-// Csak ételnév + https kép-link + forrás/licenc tárolható; data:-kép, személyes adat, egyéb mező nem.
-// 2.1-től: névtelen gépszámláló a „devices” gyűjteményben (lent).
+// Menza Kepek - kozos keptar szabalyai (Firebase Console > Firestore > Rules > ide bemasolni > Publish).
+// Csak a ket fiok (szulo = kozos osztalyjelszo, admin) olvashat es irhat. Mas fiok semmit nem lat.
+// Csak etelnev + https kep-link + forras/licenc tarolhato; data:-kep, szemelyes adat, egyeb mezo nem.
+// 2.1-tol: nevtelen gepszamlalo a "devices" gyujtemenyben (lent).
 service cloud.firestore {
   match /databases/{database}/documents {
     function parentEmail() { return 'menza-szulo@tsw-ai.hu'; }
@@ -36,7 +36,7 @@ service cloud.firestore {
 
     match /dishes/{id} {
       allow read: if isMember();
-      // szülő: új kép / csere, de zárolt képet nem írhat át, zárolni és törölni nem tud
+      // szulo: uj kep / csere, de zarolt kepet nem irhat at, zarolni es torolni nem tud
       allow create: if isMember() && valid(request.resource.data)
         && (isAdmin() || (request.resource.data.locked == false && request.resource.data.deleted == false));
       allow update: if isMember() && valid(request.resource.data)
@@ -45,8 +45,8 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // Névtelen gépszámláló (2.1): véletlen azonosító, bővítményverzió, első és utolsó használat napja. Más mező nem.
-    // A szülők nem listázhatják (csak a saját, véletlen azonosítójú bejegyzésüket írhatják/törölhetik); az admin látja.
+    // Nevtelen gepszamlalo (2.1): veletlen azonosito, bovitmenyverzio, elso es utolso hasznalat napja. Mas mezo nem.
+    // A szulok nem listazhatjak (csak a sajat, veletlen azonositoju bejegyzesuket irhatjak/torolhetik); az admin latja.
     function day(v) { return v is string && v.matches('[0-9]{4}-[0-9]{2}-[0-9]{2}'); }
     match /devices/{id} {
       allow read: if isAdmin();
