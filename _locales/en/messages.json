@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Menza Pictures – Orchid"
+  },
+  "extShortName": {
+    "message": "Menza Pictures"
+  },
+  "extDesc": {
+    "message": "Shows the e-menza school lunch menu with pictures for students. No own server, no data collection."
+  },
+  "actionTitle": {
+    "message": "Menza Pictures – settings"
+  }
+}

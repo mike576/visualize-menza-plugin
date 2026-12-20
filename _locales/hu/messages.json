@@ -1,0 +1,14 @@
+{
+  "extName": {
+    "message": "Menza Képek – Orchidea"
+  },
+  "extShortName": {
+    "message": "Menza Képek"
+  },
+  "extDesc": {
+    "message": "Képekkel mutatja az e-menza ebédmenüjét a diákoknak. Nincs saját szerver, nincs adatgyűjtés."
+  },
+  "actionTitle": {
+    "message": "Menza Képek – beállítások"
+  }
+}

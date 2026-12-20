@@ -2,7 +2,7 @@
 <html lang="hu">
 <head>
 <meta charset="utf-8">
-<title>Menza Képek – beállítások</title>
+<title data-i18n="opt.title">Menza Képek – beállítások</title>
 <style>
   body { font: 15px/1.5 system-ui, sans-serif; color: #2d2340; max-width: 680px; margin: 32px auto; padding: 0 16px; }
   header { display: flex; align-items: center; gap: 12px; }
@@ -14,64 +14,76 @@
   button { background: #8e3bb5; color: #fff; border: 0; border-radius: 999px; padding: 8px 16px; font-weight: 700; cursor: pointer; margin-top: 8px; }
   button.secondary { background: #fff; color: #8e3bb5; border: 2px solid #8e3bb5; }
   .small { font-size: 13px; color: #6b5a7a; }
+  select { padding: 6px 8px; border: 2px solid #d9a3ec; border-radius: 8px; font: inherit; }
 </style>
 </head>
 <body>
-<header><img src="../assets/logo.png" alt="Orchidea"><h1>Menza Képek – beállítások</h1></header>
+<header><img src="../assets/logo.png" alt="Orchidea"><h1 data-i18n="opt.title">Menza Képek – beállítások</h1></header>
 
 <section>
-  <h2>Adatvédelem</h2>
-  <p class="small">A bővítmény nem gyűjt és nem küld személyes adatot. A képkereséshez csak az étel neve
+  <h2 data-i18n="opt.langH">Nyelv / Language</h2>
+  <select id="uiLang">
+    <option value="auto" data-i18n="opt.langAuto">Automatikus (a Chrome nyelve szerint)</option>
+    <option value="hu">Magyar</option>
+    <option value="en">English</option>
+  </select>
+  <p class="small" data-i18n="opt.langNote"></p>
+</section>
+
+<section>
+  <h2 data-i18n="opt.privacyH">Adatvédelem</h2>
+  <p class="small" data-i18n="opt.privacy">A bővítmény nem gyűjt és nem küld személyes adatot. A képkereséshez csak az étel neve
   (pl. „paradicsomleves”) (vagy annak angol keresőkifejezése, pl. „broccoli cream soup”) megy ki az Openverse / Wikimedia Commons / Wikipédia / (opcionálisan) Brave Search és Pexels felé. Nincs saját szerver,
   nincs statisztika, nincs reklám. A megtalált képek címét csak ezen a gépen tároljuk.</p>
 </section>
 
 <section>
-  <h2>Online képkeresés</h2>
-  <label><input type="checkbox" id="useOnline"> Keressen képet az interneten (Openverse, Wikimedia Commons, Wikipédia), ha a beépített szótárban nincs</label>
-  <p class="small">Kikapcsolva csak a beépített szótár képei jelennek meg.</p>
+  <h2 data-i18n="opt.onlineH">Online képkeresés</h2>
+  <label><input type="checkbox" id="useOnline"> <span data-i18n="opt.online">Keressen képet az interneten (Openverse, Wikimedia Commons, Wikipédia), ha a beépített szótárban nincs</span></label>
+  <p class="small" data-i18n="opt.onlineNote">Kikapcsolva csak a beépített szótár képei jelennek meg.</p>
 </section>
 
 <section id="braveSection">
-  <h2>Brave Search képkereső (ajánlott, saját kulccsal)</h2>
-  <p class="small">A Google-höz hasonló, valódi ételfotókat ad (receptoldalak képei). Másold ide a Brave Search API-kulcsodat
+  <h2 data-i18n="opt.braveH">Brave Search képkereső (ajánlott, saját kulccsal)</h2>
+  <p class="small" data-i18n-html="opt.brave1">A Google-höz hasonló, valódi ételfotókat ad (receptoldalak képei). Másold ide a Brave Search API-kulcsodat
   (<a href="https://api-dashboard.search.brave.com/app/keys" target="_blank" rel="noopener">api-dashboard.search.brave.com → API Keys</a>),
   majd nyomd meg a <b>Mentés</b> gombot. A Chrome ekkor engedélyt kér az <code>api.search.brave.com</code> eléréséhez – ezt engedélyezd.</p>
-  <p class="small">A kulcs csak ezen a gépen tárolódik, sehová máshová nem kerül. A Brave felé csak az étel neve megy (pl. „rakott kelkáposzta”).
+  <p class="small" data-i18n="opt.brave2">A kulcs csak ezen a gépen tárolódik, sehová máshová nem kerül. A Brave felé csak az étel neve megy (pl. „rakott kelkáposzta”).
   A Brave-képek a receptoldalak fotói, ezért „csak személyes használatra” jelölést kapnak.
   Egy étel első keresése 1 lekérdezés; utána a gépen megjegyzett kép jelenik meg, így havonta jellemzően néhány tucat lekérdezés fogy.</p>
-  <input type="password" id="braveKey" placeholder="Brave Search API-kulcs" autocomplete="off">
-  <button id="saveBrave">Mentés</button> <button id="testBrave" class="secondary">Kulcs kipróbálása</button>
-  <button id="removeBrave" class="secondary">Törlés</button>
+  <input type="password" id="braveKey" placeholder="Brave Search API-kulcs" data-i18n-ph="opt.braveKeyPh" autocomplete="off">
+  <button id="saveBrave" data-i18n="opt.save">Mentés</button> <button id="testBrave" class="secondary" data-i18n="opt.test">Kulcs kipróbálása</button>
+  <button id="removeBrave" class="secondary" data-i18n="opt.remove">Törlés</button>
   <div id="braveMsg" class="small"></div>
   <div id="braveWarn" class="small" style="display:none;background:#fff4d6;border:2px solid #f2b84b;color:#6b4a00;border-radius:10px;padding:6px 10px;margin-top:6px"></div>
   <img id="braveImg" alt="" style="display:none;max-width:160px;border-radius:10px;margin-top:8px">
 </section>
 
 <section>
-  <h2>Pexels (nem kötelező)</h2>
-  <p class="small">Ha van saját ingyenes Pexels API-kulcsod, itt megadhatod. Mentéskor a Chrome engedélyt kér az api.pexels.com eléréséhez.</p>
-  <input type="password" id="pexelsKey" placeholder="Pexels API-kulcs" autocomplete="off">
-  <button id="savePexels">Mentés</button> <button id="removePexels" class="secondary">Törlés</button>
+  <h2 data-i18n="opt.pexelsH">Pexels (nem kötelező)</h2>
+  <p class="small" data-i18n="opt.pexels">Ha van saját ingyenes Pexels API-kulcsod, itt megadhatod. Mentéskor a Chrome engedélyt kér az api.pexels.com eléréséhez.</p>
+  <input type="password" id="pexelsKey" placeholder="Pexels API-kulcs" data-i18n-ph="opt.pexelsKeyPh" autocomplete="off">
+  <button id="savePexels" data-i18n="opt.save">Mentés</button> <button id="removePexels" class="secondary" data-i18n="opt.remove">Törlés</button>
   <div id="pexelsMsg" class="small"></div>
 </section>
 
 <section>
-  <h2>Gyorsítótár</h2>
+  <h2 data-i18n="opt.cacheH">Gyorsítótár</h2>
   <p class="small" id="cacheInfo"></p>
-  <button id="clearCache" class="secondary">Gyorsítótár és tiltott képek törlése</button>
-  <p class="small">A kézzel választott képek (✓) megmaradnak.</p>
+  <button id="clearCache" class="secondary" data-i18n="opt.clearCache">Gyorsítótár és tiltott képek törlése</button>
+  <p class="small" data-i18n="opt.cacheNote">A kézzel választott képek (✓) megmaradnak.</p>
 </section>
 
 <section>
-  <h2>Saját képválasztások megosztása</h2>
-  <p class="small">Ha a menüben egy képre kattintva jobbat választottál, az itt elmenthető egy fájlba, és egy másik gépen
+  <h2 data-i18n="opt.shareH">Saját képválasztások megosztása</h2>
+  <p class="small" data-i18n="opt.share">Ha a menüben egy képre kattintva jobbat választottál, az itt elmenthető egy fájlba, és egy másik gépen
   (pl. testvér, osztálytárs) betölthető. A fájl csak ételneveket és képcímeket tartalmaz, személyes adatot nem.</p>
-  <button id="exportPicks" class="secondary">Választásaim mentése fájlba</button>
-  <label class="secondary-btn"><button id="importBtn" class="secondary" type="button">Választások betöltése fájlból</button>
+  <button id="exportPicks" class="secondary" data-i18n="opt.export">Választásaim mentése fájlba</button>
+  <label class="secondary-btn"><button id="importBtn" class="secondary" type="button" data-i18n="opt.import">Választások betöltése fájlból</button>
   <input type="file" id="importFile" accept="application/json,.json" hidden></label>
   <div id="pickMsg" class="small"></div>
 </section>
+<script src="../src/i18n.js"></script>
 <script src="options.js"></script>
 </body>
 </html>

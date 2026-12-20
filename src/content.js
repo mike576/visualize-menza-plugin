@@ -6,6 +6,9 @@
   window.__menzaKepek = true;
 
   const { parseMenuText, looksLikeMenu } = self.MenzaParse;
+  const { t: T, data: D } = self.MenzaI18n;
+  // nyelvváltáskor (beállítások) a nyitott panel azonnal újrarajzolódik
+  self.MenzaI18n.init(() => { shown.key = null; if (current && host && host.style.display !== 'none') detect(); });
   const DATE_RE = /^\d{2}-\d{2}\s+[A-ZÁÉÍÓÖŐÚÜŰ]{1,3}$/;
   const POPUP_SELECTORS = '.gwt-PopupPanel, .gwt-DecoratedPopupPanel, .gwt-ToolTip, .tooltip, [role="tooltip"], .popover, .qtip';
   const HIDE_DELAY = 500;
@@ -195,13 +198,9 @@
   let warnEl = null;
   function showWarn(fb) {
     if (!warnEl || !fb) return;
-    const why = fb.kind === 'quota' ? 'Elfogyott a Brave keresési kerete' :
-      fb.kind === 'rate' ? 'A Brave most túl sok kérést kapott' :
-      fb.kind === 'key' ? 'A Brave nem fogadta el a kulcsot' :
-      fb.kind === 'perm' ? 'A Brave-hez nincs engedély' : 'A Brave keresés most nem működött';
-    const when = fb.kind === 'quota' && fb.until ? ` (újra működik: ${new Date(fb.until).toLocaleDateString('hu-HU', { month: 'long', day: 'numeric' })})` : '';
-    warnEl.replaceChildren(el('b', null, `⚠️ ${why}${when}`),
-      document.createTextNode(' A képek most tartalék forrásból jönnek (szótár, Wikimedia), ezért pontatlanabbak lehetnek.'));
+    const why = T('why.' + (['quota', 'rate', 'key', 'perm'].includes(fb.kind) ? fb.kind : 'error'));
+    const when = fb.kind === 'quota' && fb.until ? T('worksAgain', self.MenzaI18n.date(fb.until)) : '';
+    warnEl.replaceChildren(el('b', null, `⚠️ ${why}${when}`), document.createTextNode(T('fallbackNote')));
     warnEl.title = fb.msg || '';
     warnEl.hidden = false;
   }
@@ -275,10 +274,10 @@
     logo.src = chrome.runtime.getURL('assets/logo.png');
     logo.alt = 'Orchidea';
     const title = el('div', 'title');
-    title.append(el('div', 'brand', 'Orchidea menza'), el('div', 'date', cell.date ? cell.date : 'Mai menü'));
+    title.append(el('div', 'brand', T('brand')), el('div', 'date', cell.date ? self.MenzaI18n.day(cell.date) : T('today')));
     const badge = el('div', 'badge badge-' + cell.letter);
-    badge.append(el('span', 'letter', cell.letter), el('span', 'blabel', 'menü'));
-    badge.title = `Az egér a(z) „${cell.letter}” menü fölött áll`;
+    badge.append(el('span', 'letter', cell.letter), el('span', 'blabel', T('menuWord')));
+    badge.title = T('badgeTitle', cell.letter);
     head.append(logo, title, badge);
     warnEl = el('div', 'warn');
     warnEl.hidden = true;
@@ -286,12 +285,12 @@
     checkStatus();
 
     for (const g of groups) {
-      panel.append(el('div', 'meal', g.meal));
+      panel.append(el('div', 'meal', T('meal.' + g.meal)));
       const grid = el('div', 'grid');
       for (const name of g.items) grid.append(card(name));
       panel.append(grid);
     }
-    panel.append(el('div', 'foot', 'Kattints egy képre a nagyításhoz vagy egy jobb kép választásához. A képek tájékoztató jellegűek. 😊'));
+    panel.append(el('div', 'foot', T('foot')));
   }
 
   function card(name) {
@@ -299,6 +298,7 @@
     const box = el('div', 'imgbox loading');
     box.append(el('span', 'ph', '🍽️'));
     const cap = el('figcaption', 'name', name);
+    if (self.MenzaI18n.lang === 'en') addGloss(cap, name);
     const credit = el('div', 'credit');
     c.append(box, cap, credit);
     fill(c, box, credit, name, lookup(name));
@@ -316,8 +316,8 @@
         const fb = r?.fallback;
         r = null;
         box.replaceChildren(el('span', 'ph', emojiFor(name)));
-        if (fb) box.append(el('span', 'fb', '⚠ nem ment a keresés'));
-        credit.append(el('span', 'muted', fb ? 'a keresés nem működött – kattints' : 'nincs kép – kattints és keress'));
+        if (fb) box.append(el('span', 'fb', T('noSearch')));
+        credit.append(el('span', 'muted', fb ? T('searchFailedClick') : T('noImageClick')));
         box.classList.add('zoom');
         box.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); openModal(name, null, (nr) => {
           results.set(name, Promise.resolve(nr));
@@ -338,27 +338,27 @@
       };
       box.replaceChildren(img);
       if (r.fallback) {
-        const t = el('span', 'fb', '⚠ tartalék kép');
-        t.title = 'A Brave keresés nem működött, ezért ez tartalék kép. ' + (r.fallback.msg || '');
+        const t = el('span', 'fb', T('fallbackTag'));
+        t.title = T('fallbackTagTitle', r.fallback.msg || '');
         box.append(t);
-      } else if (r.approx) box.append(el('span', 'approx', 'hasonló kép'));
+      } else if (r.approx) box.append(el('span', 'approx', T('approx')));
       if (r.pinned) box.append(el('span', 'pinned', '✓'));
       box.classList.add('zoom');
-      box.title = 'Kattints rá – nagyobb kép és más képek közül választhatsz';
+      box.title = T('zoomTitle');
       box.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); openModal(name, r, (nr) => {
         results.set(name, Promise.resolve(nr));
         fill(c, box, credit, name, Promise.resolve(nr));
       }); };
 
-      const info = el('a', 'src', 'ℹ️ forrás');
+      const info = el('a', 'src', T('source'));
       info.href = r.page || (/^data:/.test(r.thumb) ? 'about:blank' : r.thumb);
       info.target = '_blank';
       info.rel = 'noopener noreferrer';
-      info.title = `Forrás: ${r.source}\nSzerző: ${r.author}\nLicenc: ${r.license}` + (r.via ? `\n(${r.via})` : '');
-      const meta = el('div', 'meta', `© ${r.author} · ${r.license}`);
+      info.title = T('creditTitle', D(r.source), D(r.author), D(r.license)) + (r.via ? `\n(${D(r.via)})` : '');
+      const meta = el('div', 'meta', `© ${D(r.author)} · ${D(r.license)}`);
       meta.title = info.title;
       const bad = el('button', 'bad', '🚫');
-      bad.title = 'Nem jó ez a kép? Kérj másikat!';
+      bad.title = T('badTitle');
       bad.addEventListener('click', (ev) => {
         ev.preventDefault();
         box.classList.add('loading');
@@ -387,14 +387,16 @@
     box.setAttribute('role', 'dialog');
     box.setAttribute('aria-label', name);
     const close = el('button', 'x', '✕');
-    close.title = 'Bezárás (Esc)';
+    close.title = T('close');
     const h = el('div', 'mhead');
-    h.append(el('div', 'mtitle', name), close);
+    const mt = el('div', 'mtitle', name);
+    if (self.MenzaI18n.lang === 'en') addGloss(mt, name);
+    h.append(mt, close);
     const stage = el('div', 'stage');
     const bigImg = el('img', 'big');
     bigImg.referrerPolicy = 'no-referrer';
     const cap = el('div', 'mcap');
-    const okBtn = el('button', 'ok', '✓ Ez legyen a kép!');
+    const okBtn = el('button', 'ok', T('okBtn'));
     okBtn.hidden = true;
     stage.append(bigImg);
     let selected = cur;
@@ -412,22 +414,22 @@
         hi.onload = () => { if (selected === r) bigImg.src = r.big; };
         hi.src = r.big;
       }
-      const a = el('a', 'src', 'ℹ️ forrás');
+      const a = el('a', 'src', T('source'));
       a.href = r.page || (/^data:/.test(r.thumb) ? 'about:blank' : r.thumb); a.target = '_blank'; a.rel = 'noopener noreferrer';
-      cap.append(a, el('span', 'meta2', ` © ${r.author} · ${r.license} · ${r.source}`));
+      cap.append(a, el('span', 'meta2', ` © ${D(r.author)} · ${D(r.license)} · ${D(r.source)}`));
       okBtn.hidden = !isNew;
     }
     show(cur, false);
 
-    const sub = el('div', 'msub', 'Nem ez az? Válassz jobbat:');
+    const sub = el('div', 'msub', T('pickBetter'));
     const grid = el('div', 'alts loading');
-    grid.append(el('div', 'hint', 'Képek keresése… 🔎'));
+    grid.append(el('div', 'hint', T('searching')));
     const form = el('form', 'search');
     const inp = el('input');
     inp.type = 'search';
-    inp.placeholder = 'Keress rá másképp (pl. brokkolileves, chicken stew)';
+    inp.placeholder = T('searchPh');
     inp.maxLength = 80;
-    const go = el('button', 'go', '🔍 Keresés');
+    const go = el('button', 'go', T('searchBtn'));
     go.type = 'submit';
     form.append(inp, go);
     form.addEventListener('submit', (e) => { e.preventDefault(); loadAlts(inp.value); });
@@ -437,19 +439,19 @@
     // A bővítmény nem olvassa a Google-t; a felhasználó maga keres, és ő illeszti be a kiválasztott képet.
     const own = el('div', 'own');
     const gq = encodeURIComponent(name);
-    const gl = el('a', 'glink', '🔎 Keresés a Google Képekben');
+    const gl = el('a', 'glink', T('googleLink'));
     gl.href = 'https://www.google.com/search?udm=2&safe=active&q=' + gq;
     gl.target = '_blank'; gl.rel = 'noopener noreferrer';
-    gl.title = 'Új lapon megnyitja a Google Képeket (biztonságos keresés bekapcsolva). Csak az étel neve megy át.';
-    const drop = el('div', 'drop', '📋 Találtál jobbat? Jobb klikk a képen → „Kép másolása”, aztán itt nyomj Ctrl+V-t (Macen ⌘+V), vagy húzd ide a képet.');
+    gl.title = T('googleTitle');
+    const drop = el('div', 'drop', T('dropHint'));
     drop.tabIndex = 0;
-    own.append(el('div', 'msub', 'Saját kép (szülőknek):'), gl, drop);
+    own.append(el('div', 'msub', T('ownTitle')), gl, drop);
     const ownMsg = (t) => { drop.textContent = t; };
     async function useOwn(item) {
-      if (!item) { ownMsg('Ezt nem tudtam képként beolvasni. Próbáld a „Kép másolása” menüponttal. 🙂'); return; }
+      if (!item) { ownMsg(T('ownBad')); return; }
       grid.querySelectorAll('.alt.on').forEach((x) => x.classList.remove('on'));
       show(item, true);
-      ownMsg('✓ Beillesztve. Ha jó, nyomd meg fent: „Ez legyen a kép!”');
+      ownMsg(T('ownOk'));
       stage.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
     async function fromFile(file) {
@@ -510,7 +512,7 @@
     async function loadAlts(q) {
       const my = ++seq;
       grid.classList.add('loading');
-      grid.replaceChildren(el('div', 'hint', 'Képek keresése… 🔎'));
+      grid.replaceChildren(el('div', 'hint', T('searching')));
       let res = null;
       try {
         const en = q ? null : await toEnglish(name);
@@ -522,13 +524,12 @@
       const items = (res && res.items) || [];
       if (res?.fallback) {
         showWarn(res.fallback);
-        const w = el('div', 'hint warn2', '⚠️ A Brave keresés nem működött (' + (res.fallback.msg || 'ismeretlen hiba') + '). Most csak a szabad képtárak találatai látszanak.');
+        const w = el('div', 'hint warn2', T('altsBraveFail', res.fallback.msg || T('unknownError')));
         grid.append(w);
       }
       if (!items.length) {
         if (res?.fallback) return;
-        grid.append(el('div', 'hint', res && res.error ? 'Most nem érhető el a képkereső, próbáld később. 🙂'
-          : 'A szabad képtárakban nincs jó kép erre az ételre. Próbálj más szót, vagy illessz be saját képet (lent). 🙂'));
+        grid.append(el('div', 'hint', res && res.error ? T('altsOffline') : T('altsNone')));
         return;
       }
       for (const it of items) {
@@ -539,7 +540,7 @@
         im.src = it.thumb;
         im.alt = '';
         im.onerror = () => b.remove();
-        b.title = `${it.author} · ${it.license} (${it.via || it.source})`;
+        b.title = `${D(it.author)} · ${D(it.license)} (${D(it.via || it.source)})`;
         if (cur && it.thumb === cur.thumb) b.classList.add('on');
         b.append(im);
         b.addEventListener('click', () => {
@@ -556,7 +557,7 @@
       let nr = null;
       try { nr = await chrome.runtime.sendMessage({ type: 'pick', name, item: selected }); } catch { nr = null; }
       okBtn.disabled = false;
-      if (nr && !nr.error) { onPick(nr); cur = nr; okBtn.hidden = true; okBtn.textContent = '✓ Elmentve!'; done(); }
+      if (nr && !nr.error) { onPick(nr); cur = nr; okBtn.hidden = true; okBtn.textContent = T('saved'); done(); }
     });
 
     function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); done(); } }
@@ -571,6 +572,18 @@
     close.addEventListener('click', done);
     ov.addEventListener('click', (e) => { if (e.target === ov) done(); });
     loadAlts('');
+  }
+
+  // Angol módban az (oldalról magyarul jövő) ételnév alatt az angol megfelelője:
+  // a Chrome beépített fordítója, ha elérhető, különben a bővítmény saját szóelemzője.
+  function addGloss(parent, name) {
+    const g = el('div', 'gloss', self.MenzaQuery.gloss(name));
+    g.title = T('glossTitle');
+    if (!g.textContent) g.hidden = true;
+    parent.append(g);
+    toEnglish(name).then((en) => {
+      if (en && en.toLowerCase() !== name.toLowerCase()) { g.textContent = en; g.hidden = false; }
+    });
   }
 
   function emojiFor(name) {
@@ -669,6 +682,9 @@
   .fb { position: absolute; left: 4px; bottom: 4px; background: #f2b84b; color: #3d2a00;
     font-size: 10px; font-weight: 800; border-radius: 6px; padding: 1px 5px; }
   .hint.warn2 { color: #6b4a00; background: #fff4d6; border-radius: 10px; padding: 8px; }
+  .gloss { font-weight: 600; font-size: 11px; color: #6b5a7a; font-style: italic; margin-top: 1px; }
+  .mtitle .gloss { font-size: 13px; }
+  .gloss[hidden] { display: none; }
   .foot { font-size: 10px; color: #9a8ba8; margin-top: 8px; text-align: right; }
   `;
 })();

@@ -268,7 +268,15 @@
     return { score: s, good, bad };
   }
 
-  const api = { fold, analyze, score, segment, TYPE_SYNONYMS };
+  /** Angol megfelelő a felülethez (angol módban az ételnév alatt): az első tiszta angol keresőkifejezés. */
+  function gloss(name) {
+    const f = fold(name);
+    const q = analyze(name).queries.find((x) => /^[a-z ]+$/.test(x) && fold(x) !== f && !/^(bowl of|cooked) /.test(x))
+      || analyze(name).queries.map((x) => x.replace(/^(bowl of|cooked) /, '')).find((x) => /^[a-z ]+$/.test(x) && fold(x) !== f);
+    return q ? q.charAt(0).toUpperCase() + q.slice(1) : '';
+  }
+
+  const api = { fold, analyze, score, segment, gloss, TYPE_SYNONYMS };
   root.MenzaQuery = api;
   if (typeof module !== 'undefined') module.exports = api;
 })(typeof self !== 'undefined' ? self : globalThis);

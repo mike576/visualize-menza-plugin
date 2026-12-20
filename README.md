@@ -8,6 +8,15 @@ a menü-tooltip **alatt** megjelenik egy barátságos panel:
 - alatta az ételek **négyzetes képrácsban**, a nevükkel;
 - minden kép alatt **„ℹ️ forrás”** link, a **szerző** és a **licenc**; a 🚫 gombbal rossz kép helyett újat lehet kérni.
 
+> **English:** the extension can also be used in English (since 1.5) – see [English](#english) below.
+
+## Nyelv: magyar / English (új, 1.5)
+- A beállítások oldal tetején választható: **Automatikus** (a Chrome nyelve szerint), **Magyar** vagy **English**.
+- Angol módban a panel, a képválasztó, a figyelmeztetések és a beállítások is angolul jelennek meg.
+- Az ételnevek az e-menza oldalról magyarul jönnek, ezeket megtartjuk; angol módban mindegyik alatt dőlt betűvel
+  megjelenik az angol megfelelője (a Chrome beépített fordítójából, ha elérhető, különben a bővítmény saját szóelemzőjéből).
+- A Chrome bővítménylistájában a név a böngésző nyelve szerint jelenik meg (`_locales/hu`, `_locales/en`).
+
 ## Telepítés (fejlesztői mód)
 1. Csomagold ki a `menza-kepek.zip`-et egy mappába.
 2. Chrome → `chrome://extensions` → jobb felül **Fejlesztői mód** be.
@@ -147,4 +156,22 @@ Ha nem érhető el, a bővítmény fordítás nélkül működik.
 ## Fejlesztés / teszt
 - `node test/parse.test.js` – a tooltip-szöveg feldolgozásának tesztjei (a 3 valódi képernyőkép szövegével).
 - `node test/query.test.js` – a szóelemző és a találat-pontozó tesztjei (a képernyőképek ételeivel).
+- `node test/i18n.test.js` – a magyar és az angol szövegkészlet teljes-e, és minden használt kulcs létezik-e.
 - `src/dictionary.js` generált fájl (Wikipédia-szócikkek fő képei + Commons metaadat).
+
+## English
+
+**Menza Pictures** shows the e-menza school lunch menu with pictures. When a student hovers over a day's **“A”** or **“B”**
+choice on the e-menza ordering page (`https://*.e-menza.hu`), a friendly panel appears under the menu tooltip with a
+square grid of dish pictures, the source, author and licence of each picture, and a big A/B badge.
+
+- **Language:** open the extension's settings (click its icon) → **Language / Nyelv** → *Automatic*, *Magyar* or *English*.
+  Dish names come from the e-menza site in Hungarian; in English mode each one shows its English name underneath.
+- **Install (developer mode):** unzip → `chrome://extensions` → turn on **Developer mode** → **Load unpacked** →
+  select the folder that contains `manifest.json`.
+- **Image search order:** local cache → built-in dictionary → Brave Search (optional, your own key) →
+  Openverse / Wikimedia Commons / Wikipedia → Pexels (optional) → general picture by dish type.
+- **Click a picture** to enlarge it, pick a better one, search with your own words, or paste your own picture (Ctrl+V).
+- **Privacy:** no own server, no analytics. Only the dish name (or its English search phrase) is sent to the image
+  services, without cookies or referrer. API keys stay on your computer.
+

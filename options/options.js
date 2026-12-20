@@ -1,27 +1,45 @@
 const $ = (id) => document.getElementById(id);
 const PEXELS = { origins: ['https://api.pexels.com/*'] };
 const BRAVE = { origins: ['https://api.search.brave.com/*'] };
+const I = self.MenzaI18n;
+const T = I.t;
+const BRAVE_LINK = '<a href="https://api-dashboard.search.brave.com/app/keys" target="_blank" rel="noopener">api-dashboard.search.brave.com → API Keys</a>';
+
+// a statikus szövegek a választott nyelven
+function applyLang() {
+  document.documentElement.lang = I.lang;
+  for (const e of document.querySelectorAll('[data-i18n]')) e.textContent = T(e.dataset.i18n);
+  for (const e of document.querySelectorAll('[data-i18n-html]')) e.innerHTML = T(e.dataset.i18nHtml, BRAVE_LINK); // saját, statikus szöveg
+  for (const e of document.querySelectorAll('[data-i18n-ph]')) e.placeholder = T(e.dataset.i18nPh);
+  for (const id of ['braveMsg', 'pexelsMsg', 'pickMsg']) $(id).textContent = '';
+}
+$('uiLang').addEventListener('change', async (e) => {
+  await chrome.storage.local.set({ uiLang: e.target.value });
+  I.setLang(e.target.value);
+  applyLang();
+  load();
+});
 
 async function load() {
-  const s = await chrome.storage.local.get(['useOnline', 'pexelsKey', 'braveKey', 'imgCache', 'openverseBlockedUntil']);
+  const s = await chrome.storage.local.get(['useOnline', 'pexelsKey', 'braveKey', 'imgCache', 'openverseBlockedUntil', 'uiLang']);
+  $('uiLang').value = s.uiLang || 'auto';
   $('useOnline').checked = s.useOnline !== false;
   $('pexelsKey').value = s.pexelsKey || '';
   $('braveKey').value = s.braveKey || '';
-  if (s.braveKey && !$('braveMsg').textContent) $('braveMsg').textContent = 'Kulcs elmentve – a Brave képkereső be van kapcsolva.';
+  if (s.braveKey && !$('braveMsg').textContent) $('braveMsg').textContent = T('opt.keySaved');
   // ha a Brave keresés nem működik (pl. elfogyott a keret), azt itt is kiírjuk
   const st = await chrome.runtime.sendMessage({ type: 'status' }).catch(() => null);
   const w = $('braveWarn');
   if (st?.brave && !st.brave.ok) {
-    w.textContent = '⚠️ A Brave keresés most nem működik: ' + (st.brave.msg || 'ismeretlen hiba').replace(/\.$/, '') +
-      '. Addig a képek tartalék forrásból jönnek (szótár, Wikimedia), és a panelen „tartalék kép” jelölést kapnak.';
+    w.textContent = T('opt.braveDown', (st.brave.msg || T('unknownError')).replace(/\.$/, ''));
     w.style.display = 'block';
   } else w.style.display = 'none';
   const vals = Object.values(s.imgCache || {});
   const n = vals.filter((v) => !v.none).length;
   const picked = vals.filter((v) => v.pinned).length;
-  let info = `Elmentett képek száma: ${n}, ebből saját választás: ${picked}.`;
+  let info = T('opt.cacheInfo', n, picked);
   if ((s.openverseBlockedUntil || 0) > Date.now()) {
-    info += ` Az Openverse napi névtelen kerete elfogyott, ${new Date(s.openverseBlockedUntil).toLocaleString('hu-HU')}-ig a Wikimedia Commons keres helyette.`;
+    info += T('opt.ovBlocked', I.dateTime(s.openverseBlockedUntil));
   }
   $('cacheInfo').textContent = info;
 }
@@ -32,16 +50,16 @@ $('savePexels').addEventListener('click', async () => {
   const key = $('pexelsKey').value.trim();
   if (!key) return;
   const granted = await chrome.permissions.request(PEXELS);
-  if (!granted) { $('pexelsMsg').textContent = 'Engedély nélkül a Pexels nem használható.'; return; }
+  if (!granted) { $('pexelsMsg').textContent = T('opt.pexelsNoPerm'); return; }
   await chrome.storage.local.set({ pexelsKey: key });
-  $('pexelsMsg').textContent = 'Elmentve ✔';
+  $('pexelsMsg').textContent = T('opt.savedOk');
 });
 
 $('removePexels').addEventListener('click', async () => {
   await chrome.storage.local.remove('pexelsKey');
   await chrome.permissions.remove(PEXELS).catch(() => {});
   $('pexelsKey').value = '';
-  $('pexelsMsg').textContent = 'Törölve.';
+  $('pexelsMsg').textContent = T('opt.removed');
 });
 
 // ---------- Brave ----------
@@ -55,29 +73,29 @@ async function clearAutoCache() {
 }
 async function testBrave(key) {
   $('braveImg').style.display = 'none';
-  $('braveMsg').textContent = 'Próbakeresés: „paradicsomleves”…';
+  $('braveMsg').textContent = T('opt.testing');
   const r = await chrome.runtime.sendMessage({ type: 'braveTest', key });
-  if (!r?.ok) { $('braveMsg').textContent = 'Nem sikerült: ' + (r?.error || 'ismeretlen hiba'); load(); return false; }
-  $('braveMsg').textContent = `Működik ✔ (${r.n} találat a próbakeresésre)`;
+  if (!r?.ok) { $('braveMsg').textContent = T('opt.failed', r?.error || T('unknownError')); load(); return false; }
+  $('braveMsg').textContent = T('opt.works', r.n);
   if (r.thumb) { $('braveImg').src = r.thumb; $('braveImg').style.display = 'block'; }
   load();
   return true;
 }
 $('saveBrave').addEventListener('click', async () => {
   const key = cleanKey($('braveKey').value);
-  if (!key) { $('braveMsg').textContent = 'Előbb másold be a kulcsot.'; return; }
+  if (!key) { $('braveMsg').textContent = T('opt.pasteFirst'); return; }
   const granted = await chrome.permissions.request(BRAVE);
-  if (!granted) { $('braveMsg').textContent = 'Engedély nélkül a Brave képkereső nem használható.'; return; }
+  if (!granted) { $('braveMsg').textContent = T('opt.braveNoPerm'); return; }
   await chrome.storage.local.set({ braveKey: key, useOnline: true });
   $('useOnline').checked = true;
   await clearAutoCache();
-  if (await testBrave(key)) $('braveMsg').textContent += ' – elmentve. Töltsd újra az e-menza oldalt (F5).';
+  if (await testBrave(key)) $('braveMsg').textContent += T('opt.savedReload');
   load();
 });
 $('testBrave').addEventListener('click', async () => {
   const key = cleanKey($('braveKey').value);
-  if (!key) { $('braveMsg').textContent = 'Előbb másold be a kulcsot.'; return; }
-  if (!(await chrome.permissions.request(BRAVE))) { $('braveMsg').textContent = 'Engedély nélkül nem próbálható ki.'; return; }
+  if (!key) { $('braveMsg').textContent = T('opt.pasteFirst'); return; }
+  if (!(await chrome.permissions.request(BRAVE))) { $('braveMsg').textContent = T('opt.braveNoPermTest'); return; }
   testBrave(key);
 });
 $('removeBrave').addEventListener('click', async () => {
@@ -85,7 +103,7 @@ $('removeBrave').addEventListener('click', async () => {
   await chrome.permissions.remove(BRAVE).catch(() => {});
   $('braveKey').value = '';
   $('braveImg').style.display = 'none';
-  $('braveMsg').textContent = 'Törölve. Ezután csak a szabad képtárakban keres.';
+  $('braveMsg').textContent = T('opt.braveRemoved');
 });
 
 $('clearCache').addEventListener('click', async () => {
@@ -100,12 +118,12 @@ $('clearCache').addEventListener('click', async () => {
 $('exportPicks').addEventListener('click', async () => {
   const data = await chrome.runtime.sendMessage({ type: 'exportPicks' });
   const n = Object.keys(data || {}).length;
-  if (!n) { $('pickMsg').textContent = 'Még nincs saját képválasztás.'; return; }
+  if (!n) { $('pickMsg').textContent = T('opt.noPicks'); return; }
   const a = document.createElement('a');
   a.href = URL.createObjectURL(new Blob([JSON.stringify(data, null, 1)], { type: 'application/json' }));
   a.download = 'menza-kepek-valasztasok.json';
   a.click();
-  $('pickMsg').textContent = `${n} választás elmentve.`;
+  $('pickMsg').textContent = T('opt.picksSaved', n);
 });
 $('importBtn').addEventListener('click', () => $('importFile').click());
 $('importFile').addEventListener('change', async (e) => {
@@ -114,12 +132,12 @@ $('importFile').addEventListener('change', async (e) => {
   try {
     if (f.size > 2_000_000) throw new Error('túl nagy');
     const n = await chrome.runtime.sendMessage({ type: 'importPicks', data: JSON.parse(await f.text()) });
-    $('pickMsg').textContent = `${n} választás betöltve ✔`;
+    $('pickMsg').textContent = T('opt.picksLoaded', n);
     load();
   } catch {
-    $('pickMsg').textContent = 'Ez a fájl nem olvasható be.';
+    $('pickMsg').textContent = T('opt.badFile');
   }
   e.target.value = '';
 });
 
-load();
+I.init().then(() => { applyLang(); load(); });
