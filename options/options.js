@@ -11,7 +11,7 @@ function applyLang() {
   for (const e of document.querySelectorAll('[data-i18n]')) e.textContent = T(e.dataset.i18n);
   for (const e of document.querySelectorAll('[data-i18n-html]')) e.innerHTML = T(e.dataset.i18nHtml, BRAVE_LINK); // saját, statikus szöveg
   for (const e of document.querySelectorAll('[data-i18n-ph]')) e.placeholder = T(e.dataset.i18nPh);
-  for (const id of ['braveMsg', 'pexelsMsg', 'pickMsg']) $(id).textContent = '';
+  for (const id of ['braveMsg', 'pexelsMsg', 'pickMsg', 'cloudMsg']) $(id).textContent = '';
 }
 $('uiLang').addEventListener('change', async (e) => {
   await chrome.storage.local.set({ uiLang: e.target.value });
@@ -42,6 +42,7 @@ async function load() {
     info += T('opt.ovBlocked', I.dateTime(s.openverseBlockedUntil));
   }
   $('cacheInfo').textContent = info;
+  loadCloud();
 }
 
 $('useOnline').addEventListener('change', (e) => chrome.storage.local.set({ useOnline: e.target.checked }));
@@ -138,6 +139,71 @@ $('importFile').addEventListener('change', async (e) => {
     $('pickMsg').textContent = T('opt.badFile');
   }
   e.target.value = '';
+});
+
+// ---------- közös képtár (felhő) ----------
+const show = (id, on) => { $(id).style.display = on ? '' : 'none'; };
+async function loadCloud() {
+  const c = await chrome.runtime.sendMessage({ type: 'cloudStatus' }).catch(() => null);
+  if (!c) return;
+  show('cloudCodeBox', !c.configured);
+  show('cloudLoginBox', c.configured && !c.signedIn);
+  show('cloudInBox', c.signedIn);
+  show('cloudShare', c.signedIn && c.role === 'admin');
+  show('cloudChangeCode', c.signedIn);
+  $('cloudState').textContent = !c.configured ? T('opt.cloudNoCode')
+    : !c.signedIn ? T('opt.cloudSignedOut')
+    : T(c.role === 'admin' ? 'opt.cloudInAdmin' : 'opt.cloudIn', c.count, c.lastSync ? I.dateTime(c.lastSync) : '–');
+  const k = c.problem?.kind;
+  const w = $('cloudWarn');
+  if (k) { w.textContent = T('opt.cloudProblem', T('cloud.err.' + k) === 'cloud.err.' + k ? (c.problem.msg || '') : T('cloud.err.' + k)); }
+  show('cloudWarn', !!k);
+}
+$('cloudCodeSave').addEventListener('click', async () => {
+  const ok = await chrome.runtime.sendMessage({ type: 'cloudSetCode', code: $('cloudCode').value });
+  $('cloudMsg').textContent = ok ? T('opt.cloudCodeOk') : T('opt.cloudCodeBad');
+  if (ok) $('cloudCode').value = '';
+  loadCloud();
+});
+$('cloudChangeCode').addEventListener('click', () => { show('cloudCodeBox', true); $('cloudCode').focus(); });
+async function cloudLogin() {
+  const pw = $('cloudPw').value;
+  if (!pw) { $('cloudMsg').textContent = T('opt.cloudPwFirst'); return; }
+  $('cloudMsg').textContent = T('opt.cloudLoggingIn');
+  const r = await chrome.runtime.sendMessage({ type: 'cloudSignIn', password: pw, admin: $('cloudAdmin').checked });
+  $('cloudPw').value = ''; // a jelszót nem tartjuk meg
+  $('cloudMsg').textContent = r?.error ? T('opt.failed', r.error) : T('opt.cloudLoggedIn');
+  loadCloud();
+}
+$('cloudLogin').addEventListener('click', cloudLogin);
+$('cloudPw').addEventListener('keydown', (e) => { if (e.key === 'Enter') cloudLogin(); });
+$('cloudLogout').addEventListener('click', async () => {
+  await chrome.runtime.sendMessage({ type: 'cloudSignOut' });
+  $('cloudMsg').textContent = T('opt.cloudLoggedOut');
+  loadCloud();
+});
+$('cloudSync').addEventListener('click', async () => {
+  $('cloudMsg').textContent = '';
+  const r = await chrome.runtime.sendMessage({ type: 'cloudSync' });
+  if (r?.error) $('cloudMsg').textContent = T('opt.failed', r.error);
+  loadCloud();
+});
+$('cloudUpload').addEventListener('click', async () => {
+  $('cloudUpload').disabled = true;
+  $('cloudMsg').textContent = T('opt.cloudUploading');
+  const r = await chrome.runtime.sendMessage({ type: 'cloudUpload' }).catch((e) => ({ error: String(e) }));
+  $('cloudUpload').disabled = false;
+  if (r?.error) { $('cloudMsg').textContent = T('opt.failed', r.error); loadCloud(); return; }
+  let msg = T('opt.cloudUploaded', r.uploaded, r.skipped);
+  if (r.localOnly?.length) msg += '\n' + T('opt.cloudLocalOnly', r.localOnly.length, r.localOnly.join(', '));
+  $('cloudMsg').textContent = msg;
+  loadCloud();
+});
+$('cloudShare').addEventListener('click', async () => {
+  const code = await chrome.runtime.sendMessage({ type: 'cloudShareCode' });
+  if (!code) return;
+  await navigator.clipboard.writeText(code).catch(() => {});
+  $('cloudMsg').textContent = T('opt.cloudShared');
 });
 
 I.init().then(() => { applyLang(); load(); });

@@ -1,0 +1,54 @@
+# Közös képtár – Firebase beállítása (egyszer, kb. 15 perc, a szervező/admin csinálja)
+
+A bővítmény 2.0-tól közös, jelszóval védett képtárat használ: amit egy szülő kiválaszt, az az osztály minden
+szülőjénél megjelenik („☁️ közös választás”). A tárhely a Google Firebase ingyenes (Spark) csomagja, EU-régióban.
+Saját szervert nem üzemeltetünk. A tárhelybe csak ételnév + kép-link + forrás/licenc kerül.
+
+## 1. Projekt létrehozása
+1. Nyisd meg: <https://console.firebase.google.com> → **Create a project** (Projekt létrehozása).
+2. Név: pl. `menza-kepek`. A Google Analytics-et **kapcsold ki** (nem kell, és így nincs statisztika).
+3. A csomag maradjon **Spark (ingyenes)**. Bankkártya nem kell.
+
+## 2. Belépés (Authentication)
+1. Bal menü: **Build → Authentication → Get started**.
+2. **Sign-in method** fül → **Email/Password** → *Enable* → Save. (A „passwordless” maradjon kikapcsolva.)
+3. **Users** fül → **Add user**, két fiók:
+   - `szulo@menza-kepek.example.com` – jelszó: a **közös osztályjelszó** (ezt kapják meg a szülők);
+   - `admin@menza-kepek.example.com` – jelszó: a **saját admin jelszavad** (ezt ne add tovább).
+   Az e-mail-címek nem valódiak, nem megy rájuk levél; a bővítmény és a szabályok ezeket a neveket várják.
+4. **Settings** fül → **User actions** → vedd ki a pipát az **Enable create (sign-up)** elől → Save.
+   Így idegen nem tud magának fiókot nyitni (a szabályok amúgy is csak a két fióknak engednek bármit).
+
+## 3. Adatbázis (Firestore)
+1. Bal menü: **Build → Firestore Database → Create database**.
+2. Edition: **Standard**. Location: **eur3 (Europe)** vagy **europe-west3 (Frankfurt)**. Ez később nem módosítható.
+3. Mód: **Production mode** (minden tiltva, amíg a szabályokat be nem másolod).
+4. **Rules** fül → töröld a mostani szöveget → másold be a repó [`firebase/firestore.rules`](firestore.rules) fájljának
+   teljes tartalmát → **Publish**.
+
+## 4. Webes beállítás kimásolása
+1. Fogaskerék → **Project settings → General** → lent **Your apps** → a **`</>`** (Web) ikon.
+2. App neve: `menza-kepek`. Firebase Hosting **nem** kell → **Register app**.
+3. Megjelenik egy `const firebaseConfig = { apiKey: "…", projectId: "…", … }` részlet. **Másold ki az egészet.**
+   (Ez nem titok – a hozzáférést a jelszó és a szabályok védik –, de felesleges nyilvánosan közzétenni.)
+
+## 5. A bővítményben
+1. Bővítmény ikon → beállítások → **☁️ Közös képtár**.
+2. Az **Osztálykód** mezőbe illeszd be a kimásolt `firebaseConfig` részletet → **Mentés**.
+3. Pipáld be: **Admin vagyok**, írd be az admin jelszót → **Belépés**.
+4. **Saját választásaim feltöltése a közös tárhelyre** – a gépeden lévő kiválasztott képek (pl. a 84) felkerülnek.
+   A link nélkül beillesztett képeket a gomb név szerint felsorolja: ezek csak a te gépeden maradnak,
+   ezeknél kattints a képre és válassz újat (vagy másold be újra „Kép másolása” menüponttal).
+5. **Osztálykód másolása** – ezt küldd el a szülőknek (pl. az osztály csoportjába), **a jelszót külön üzenetben**.
+
+## A szülők teendője
+Bővítmény telepítése → beállítások → **Osztálykód** beillesztése → **Mentés** → **közös osztályjelszó** → **Belépés**.
+
+## Jelszócsere, kitiltás
+- Ha a Firebase-konzolban (Authentication → Users → `szulo@…` → Reset password / jelszó módosítása) megváltoztatod
+  az osztályjelszót, mindenki kilép, és a panel jelzi, hogy újra be kell lépni.
+- Rossz kép: kattints rá → **↩ Előző kép visszaállítása**. Admin: **🔒 Zárolás** (a szülők nem írhatják át) és **🗑 Törlés**.
+
+## Ingyenes keret
+Firestore Spark: napi 50 000 olvasás, 20 000 írás. A bővítmény percenként legfeljebb egyszer, és csak a változásokat
+kéri le, így egy osztálynyi szülő ennek töredékét használja. Ha mégis elfogyna, a panel jelzi, és másnap újra működik.

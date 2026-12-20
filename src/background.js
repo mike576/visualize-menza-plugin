@@ -3,11 +3,14 @@
 import './parse.js';
 import './query.js';
 import './i18n.js';
+import './cloud-config.js';
+import './cloud.js';
 import { DICTIONARY, KEYWORDS } from './dictionary.js';
 
 const { normalize } = self.MenzaParse;
 const { analyze, score, fold } = self.MenzaQuery;
 const I18N = self.MenzaI18n;
+const Cloud = self.MenzaCloud;
 const T = I18N.t;
 const setActionTitle = () => chrome.action.setTitle({ title: T('opt.actionTitle') }).catch(() => {});
 const i18nReady = I18N.init(setActionTitle);
@@ -19,11 +22,12 @@ const APPROX_TTL_MS = 3 * 24 * 3600 * 1000; // "hasonló kép" 3 nap múlva újr
 const MAX_CACHE = 3000;
 const SAFE_LICENSES = /^(cc0|pdm|by|by-sa|by-nd|by-nc|by-nc-sa|by-nc-nd)$/i;
 const COMMONS_LICENSE = /^(cc0|cc[ -]?by|public domain|pd\b|pdm)/i;
-const API_HEADERS = { 'Api-User-Agent': 'MenzaKepek-ChromeExtension/1.5' }; // általános, személyes adat nélkül
+const API_HEADERS = { 'Api-User-Agent': 'MenzaKepek-ChromeExtension/2.0' }; // általános, személyes adat nélkül
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 
-const MSG_TYPES = new Set(['lookup', 'ban', 'candidates', 'pick', 'clearCache', 'exportPicks', 'importPicks', 'braveTest', 'status']);
+const MSG_TYPES = new Set(['lookup', 'ban', 'candidates', 'pick', 'clearCache', 'exportPicks', 'importPicks', 'braveTest', 'status',
+  'cloudStatus', 'cloudSignIn', 'cloudSignOut', 'cloudUpload', 'cloudUndo', 'cloudLock', 'cloudRemove', 'cloudSetCode', 'cloudShareCode', 'cloudSync']);
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
   if (!MSG_TYPES.has(msg?.type)) return false;
   // előbb a nyelvi beállítás töltődjön be, hogy az állapotüzenetek a választott nyelven készüljenek
@@ -42,6 +46,16 @@ function handle(msg) {
     case 'importPicks': return reply(importPicks(msg.data));
     case 'braveTest': return reply(braveTest(msg.key).catch((e) => ({ ok: false, error: String(e.message || e), kind: e.kind || 'error' })));
     case 'status': return reply(searchStatus());
+    case 'cloudStatus': return reply(Cloud.status());
+    case 'cloudSignIn': return reply(Cloud.signIn(msg.password, !!msg.admin).catch(cloudErr));
+    case 'cloudSignOut': return reply(Cloud.signOut().then(() => true));
+    case 'cloudUpload': return reply(cloudUpload().catch(cloudErr));
+    case 'cloudUndo': return reply(Cloud.undo(normalize(msg.name)).then(cloudView).catch(cloudErr));
+    case 'cloudLock': return reply(Cloud.setLock(normalize(msg.name), !!msg.locked).then(cloudView).catch(cloudErr));
+    case 'cloudRemove': return reply(Cloud.remove(normalize(msg.name)).then(() => lookup(msg.name, msg.en)).catch(cloudErr));
+    case 'cloudSetCode': return reply(Cloud.setCode(msg.code));
+    case 'cloudShareCode': return reply(Cloud.shareCode());
+    case 'cloudSync': return reply(Cloud.sync(true).catch(cloudErr));
     default: return Promise.resolve(null);
   }
 }
@@ -87,12 +101,39 @@ async function pick(name, item) {
   const b = await getBanned();
   if (b.delete(item.thumb)) await chrome.storage.local.set({ [BANNED_KEY]: [...b] });
   const clean = pickFields(item);
-  await putCache(normalize(name), { ...clean, pinned: true, via: 'saját választás' });
-  return { ...clean, pinned: true, via: 'saját választás' };
+  // a gépen is megjegyezzük (biztonsági másolat, és ha nincs közös képtár)
+  await putCache(normalize(name), { ...clean, name: String(name).slice(0, 200), pinned: true, via: 'saját választás' });
+  const local = { ...clean, pinned: true, via: 'saját választás' };
+  if (!(await Cloud.session()).signedIn) return local;
+  // közös képtár: a választás mindenkinél megjelenik (beillesztett kép csak linkként, ha van eredeti címe)
+  try {
+    return cloudView(await Cloud.put(normalize(name), name, clean));
+  } catch (e) {
+    return { ...local, cloudError: { kind: e.kind || 'error', msg: cloudMsg(e) } };
+  }
+}
+// a felhőből jött közös választás a panel számára
+function cloudView(d) {
+  if (!d || d.deleted || !d.thumb) return null;
+  return { ...pickFields(d), via: d.via, cloud: true, pinned: true, locked: !!d.locked, hasPrev: !!d.prev?.thumb };
+}
+function cloudMsg(e) {
+  const k = e?.kind || 'error';
+  return T('cloud.err.' + (['password', 'tooMany', 'signedOut', 'config', 'network', 'denied', 'quota', 'locked', 'noLink', 'noPrev'].includes(k) ? k : 'error'));
+}
+function cloudErr(e) { return { error: cloudMsg(e), kind: e?.kind || 'error' }; }
+async function cloudUpload() {
+  const c = await getCache();
+  const picks = {};
+  for (const [k, v] of Object.entries(c)) if (v.pinned) picks[k] = { ...pickFields(v), name: v.name || k.charAt(0).toUpperCase() + k.slice(1) };
+  return Cloud.uploadAll(picks, (k, v) => v.name);
 }
 function pickFields(r) {
-  const { thumb, big, page, author, license, licenseUrl, source } = r;
-  return { thumb, big: big || thumb, page, author, license, licenseUrl, source };
+  const { thumb, big, page, author, license, licenseUrl, source, orig } = r;
+  const out = { thumb, big: big || thumb, page, author, license, licenseUrl, source };
+  // beillesztett képnél az eredeti kép https-címe (ha a vágólap tartalmazta) – a közös képtárba csak ez kerül
+  if (typeof orig === 'string' && /^https:\/\//.test(orig) && orig.length <= 2000) out.orig = orig;
+  return out;
 }
 // A kézzel kiválasztott képek exportja/importja (pl. hogy egy osztály megossza egymással) – csak ételnév + kép-URL.
 async function exportPicks() {
@@ -135,6 +176,13 @@ function lookup(name, en) {
 async function doLookup(key, name, en) {
   const banned = await getBanned();
   const ok = (r) => r && r.thumb && !banned.has(r.thumb);
+
+  // 0. közös képtár (felhő): amit egy szülő kiválasztott, az mindenkinél megjelenik
+  if ((await Cloud.session()).signedIn) {
+    await Cloud.sync().catch((e) => console.warn('[MenzaKepek] cloud', String(e)));
+    const cv = cloudView(await Cloud.get(key));
+    if (cv) return cv;
+  }
 
   // 1. helyi gyorsítótár (a kézzel választott kép mindig nyer)
   const cache = await getCache();

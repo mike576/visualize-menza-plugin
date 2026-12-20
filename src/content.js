@@ -181,7 +181,10 @@
 
   // ---------- képek lekérése a service workertől ----------
   const results = new Map();
+  let resultsAt = Date.now();
   function lookup(name) {
+    // a közös képtárban közben más szülő is választhatott: 2 percnél régebbi eredményt újrakérünk
+    if (Date.now() - resultsAt > 120000) { results.clear(); resultsAt = Date.now(); }
     if (!results.has(name)) {
       results.set(name, (async () => {
         const en = await toEnglish(name);
@@ -207,6 +210,13 @@
   function checkStatus() {
     chrome.runtime.sendMessage({ type: 'status' }).then((s) => {
       if (s?.brave && !s.brave.ok) showWarn(s.brave);
+    }).catch(() => {});
+    chrome.runtime.sendMessage({ type: 'cloudStatus' }).then((c) => {
+      // a közös képtárból kiléptetett (pl. jelszócsere) vagy nem elérhető felhő jelzése
+      if (!warnEl || !c?.configured) return;
+      const k = c.problem?.kind;
+      if (!c.signedIn && k === 'signedOut') { warnEl.replaceChildren(el('b', null, T('cloud.warnSignedOut'))); warnEl.hidden = false; }
+      else if (c.signedIn && k && k !== 'signedOut') { warnEl.replaceChildren(el('b', null, T('cloud.warnDown'))); warnEl.title = c.problem.msg || ''; warnEl.hidden = false; }
     }).catch(() => {});
   }
 
@@ -235,6 +245,7 @@
   function showPanel(groups, anchorRect, cell, text) {
     ensurePanel();
     const key = (cell.date || '') + '|' + cell.letter + '|' + text;
+    if (Date.now() - resultsAt > 120000) shown.key = null;
     if (shown.key !== key) {
       shown.key = key;
       render(groups, cell);
@@ -342,7 +353,12 @@
         t.title = T('fallbackTagTitle', r.fallback.msg || '');
         box.append(t);
       } else if (r.approx) box.append(el('span', 'approx', T('approx')));
-      if (r.pinned) box.append(el('span', 'pinned', '✓'));
+      if (r.cloud) {
+        const cb = el('span', 'cloud', T('cloud.badge'));
+        cb.title = T('cloud.badgeTitle');
+        box.append(cb);
+        if (r.locked) { const lk = el('span', 'pinned lock', '🔒'); lk.title = T('cloud.lockedTitle'); box.append(lk); }
+      } else if (r.pinned) box.append(el('span', 'pinned', '✓'));
       box.classList.add('zoom');
       box.title = T('zoomTitle');
       box.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); openModal(name, r, (nr) => {
@@ -354,7 +370,7 @@
       info.href = r.page || (/^data:/.test(r.thumb) ? 'about:blank' : r.thumb);
       info.target = '_blank';
       info.rel = 'noopener noreferrer';
-      info.title = T('creditTitle', D(r.source), D(r.author), D(r.license)) + (r.via ? `\n(${D(r.via)})` : '');
+      info.title = T('creditTitle', srcLabel(r), D(r.author), D(r.license)) + (r.via ? `\n(${D(r.via)})` : '');
       const meta = el('div', 'meta', `© ${D(r.author)} · ${D(r.license)}`);
       meta.title = info.title;
       const bad = el('button', 'bad', '🚫');
@@ -371,10 +387,15 @@
         fill(c, box, credit, name, p);
       });
       const row = el('div', 'row');
-      row.append(info, bad);
+      row.append(info);
+      // a közös képet nem tiltjuk le egyedül – kattintással lehet mindenkinek jobbat választani
+      if (!r.cloud) row.append(bad);
       credit.append(row, meta);
     });
   }
+
+  // a forrás felirata: a közös képtárból jött képnél „közös képtár (felhő) · eredeti forrás”
+  function srcLabel(r) { return r?.cloud ? T('cloud.source', D(r.source || '')) : D(r?.source); }
 
   // ---------- nagy nézet + képválasztó (kattintásra) ----------
   let modalOpen = false;
@@ -400,6 +421,7 @@
     okBtn.hidden = true;
     stage.append(bigImg);
     let selected = cur;
+    const cloud = { role: null, signedIn: false }; // közös képtár állapota (lent töltjük be)
     function show(r, isNew) {
       selected = r;
       cap.replaceChildren();
@@ -416,8 +438,11 @@
       }
       const a = el('a', 'src', T('source'));
       a.href = r.page || (/^data:/.test(r.thumb) ? 'about:blank' : r.thumb); a.target = '_blank'; a.rel = 'noopener noreferrer';
-      cap.append(a, el('span', 'meta2', ` © ${D(r.author)} · ${D(r.license)} · ${D(r.source)}`));
+      cap.append(a, el('span', 'meta2', ` © ${D(r.author)} · ${D(r.license)} · ${srcLabel(r)}`));
       okBtn.hidden = !isNew;
+      // zárolt közös képet csak az admin cserélhet
+      okBtn.disabled = !!(isNew && cur?.locked && cloud.role !== 'admin');
+      okBtn.title = okBtn.disabled ? T('cloud.lockedTitle') : '';
     }
     show(cur, false);
 
@@ -454,7 +479,12 @@
       ownMsg(T('ownOk'));
       stage.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     }
-    async function fromFile(file) {
+    // a „Kép másolása” a vágólapra a kép eredeti címét is felteszi (text/html <img src>) – a közös képtárba csak ez kerülhet
+    function htmlImg(html) {
+      const m = html && html.match(/<img[^>]+src="(https:\/\/[^"]+)"/i);
+      return m && m[1].length < 2000 ? m[1].replace(/&amp;/g, '&') : '';
+    }
+    async function fromFile(file, orig) {
       if (!file || !/^image\//.test(file.type) || file.size > 25e6) return null;
       try {
         const bmp = await createImageBitmap(file);
@@ -464,7 +494,12 @@
         cv.getContext('2d').drawImage(bmp, 0, 0, cv.width, cv.height);
         let q = 0.85, url = cv.toDataURL('image/jpeg', q);
         while (url.length > 380000 && q > 0.4) { q -= 0.15; url = cv.toDataURL('image/jpeg', q); }
-        return ownItem(url, '');
+        const it = ownItem(url, '');
+        if (orig) {
+          it.orig = orig;
+          try { it.author = new URL(orig).hostname.replace(/^www\./, ''); it.source = 'saját kép: ' + it.author; } catch { /* marad */ }
+        }
+        return it;
       } catch { return null; }
     }
     function ownItem(url, from) {
@@ -485,7 +520,7 @@
       if (!dt) return;
       const file = [...dt.files].find((f) => /^image\//.test(f.type));
       const inInput = e.composedPath().includes(inp);
-      if (file) { e.preventDefault(); fromFile(file).then(useOwn); return; }
+      if (file) { e.preventDefault(); fromFile(file, htmlImg(dt.getData('text/html'))).then(useOwn); return; }
       if (inInput) return; // a keresőmezőbe írt szöveg maradjon szöveg
       const it = fromText(dt.getData('text/uri-list') || dt.getData('text/plain'));
       if (it) { e.preventDefault(); useOwn(it); }
@@ -496,14 +531,59 @@
       e.preventDefault(); drop.classList.remove('over');
       const dt = e.dataTransfer;
       const file = [...(dt.files || [])].find((f) => /^image\//.test(f.type));
-      if (file) { fromFile(file).then(useOwn); return; }
+      if (file) { fromFile(file, htmlImg(dt.getData('text/html'))).then(useOwn); return; }
       const html = dt.getData('text/html');
       const m = html && html.match(/<img[^>]+src="([^"]+)"/i);
       useOwn(fromText(m ? m[1].replace(/&amp;/g, '&') : (dt.getData('text/uri-list') || dt.getData('text/plain'))));
     });
     document.addEventListener('paste', onPaste, true);
 
-    box.append(h, stage, cap, okBtn, sub, form, grid, own);
+    // közös képtár: állapot, visszaállítás, admin zárolás
+    const cbar = el('div', 'cbar');
+    cbar.hidden = true;
+    function renderCloudBar() {
+      cbar.replaceChildren();
+      if (!cloud.signedIn) {
+        cbar.hidden = true;
+        own.querySelector('.cnote')?.remove();
+        return;
+      }
+      cbar.hidden = false;
+      cbar.append(el('span', 'cinfo', cur?.cloud ? (cur.locked ? T('cloud.modalLocked') : T('cloud.modalShared')) : T('cloud.modalNone')));
+      if (cur?.cloud && cur.hasPrev && (!cur.locked || cloud.role === 'admin')) {
+        const u = el('button', 'cbtn', T('cloud.undo'));
+        u.addEventListener('click', () => cloudAct({ type: 'cloudUndo', name }));
+        cbar.append(u);
+      }
+      if (cur?.cloud && cloud.role === 'admin') {
+        const l = el('button', 'cbtn', cur.locked ? T('cloud.unlock') : T('cloud.lock'));
+        l.addEventListener('click', () => cloudAct({ type: 'cloudLock', name, locked: !cur.locked }));
+        const rm = el('button', 'cbtn', T('cloud.remove'));
+        rm.addEventListener('click', async () => {
+          if (!confirm(T('cloud.removeConfirm'))) return;
+          const en = await toEnglish(name);
+          cloudAct({ type: 'cloudRemove', name, en });
+        });
+        cbar.append(l, rm);
+      }
+      if (!own.querySelector('.cnote')) own.append(el('div', 'cnote', T('cloud.pasteNote')));
+    }
+    async function cloudAct(m) {
+      let nr = null;
+      try { nr = await chrome.runtime.sendMessage(m); } catch { nr = { error: T('cloud.err.error') }; }
+      if (nr?.error) { cbar.append(el('span', 'cerr', nr.error)); return; }
+      onPick(nr);
+      cur = nr;
+      show(nr, false);
+      renderCloudBar();
+    }
+    chrome.runtime.sendMessage({ type: 'cloudStatus' }).then((c) => {
+      cloud.role = c?.role || null;
+      cloud.signedIn = !!c?.signedIn;
+      renderCloudBar();
+    }).catch(() => {});
+
+    box.append(h, stage, cap, okBtn, cbar, sub, form, grid, own);
     ov.append(box);
     shadow.append(ov);
     close.focus();
@@ -557,7 +637,17 @@
       let nr = null;
       try { nr = await chrome.runtime.sendMessage({ type: 'pick', name, item: selected }); } catch { nr = null; }
       okBtn.disabled = false;
-      if (nr && !nr.error) { onPick(nr); cur = nr; okBtn.hidden = true; okBtn.textContent = T('saved'); done(); }
+      if (nr && !nr.error) {
+        onPick(nr); cur = nr; okBtn.hidden = true;
+        if (nr.cloudError) {
+          // a gépen elmentve, de a közös képtárba nem került (pl. zárolt, link nélküli beillesztett kép, nincs net)
+          renderCloudBar();
+          cbar.hidden = false;
+          cbar.append(el('span', 'cerr', T('cloud.savedLocalOnly', nr.cloudError.msg)));
+          return;
+        }
+        okBtn.textContent = T('saved'); done();
+      }
     });
 
     function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); done(); } }
@@ -685,6 +775,18 @@
   .gloss { font-weight: 600; font-size: 11px; color: #6b5a7a; font-style: italic; margin-top: 1px; }
   .mtitle .gloss { font-size: 13px; }
   .gloss[hidden] { display: none; }
+  .cloud { position: absolute; left: 4px; top: 4px; background: #2f8fe0; color: #fff; font-size: 10px; font-weight: 800;
+    border-radius: 6px; padding: 1px 5px; box-shadow: 0 1px 3px rgba(0,0,0,.2); }
+  .pinned.lock { background: #6b5a7a; font-size: 10px; }
+  .cbar { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; background: #eaf4fd; border: 2px solid #b9dbf6;
+    border-radius: 12px; padding: 6px 10px; margin: 4px 0 6px; font-size: 12px; }
+  .cbar[hidden] { display: none; }
+  .cinfo { flex: 1 1 200px; color: #1d5f99; font-weight: 700; }
+  .cbtn { border: 2px solid #2f8fe0; background: #fff; color: #2f8fe0; font-weight: 700; border-radius: 999px; padding: 3px 10px; cursor: pointer; font-size: 12px; }
+  .cbtn:hover { background: #eaf4fd; }
+  .cerr { flex-basis: 100%; color: #8a3b00; background: #fff4d6; border-radius: 8px; padding: 4px 8px; }
+  .cnote { font-size: 11px; color: #6b5a7a; margin-top: 6px; }
+  .ok:disabled { opacity: .5; cursor: not-allowed; }
   .foot { font-size: 10px; color: #9a8ba8; margin-top: 8px; text-align: right; }
   `;
 })();

@@ -10,6 +10,23 @@ a menü-tooltip **alatt** megjelenik egy barátságos panel:
 
 > **English:** the extension can also be used in English (since 1.5) – see [English](#english) below.
 
+## ☁️ Közös képtár az osztály szüleinek (új, 2.0)
+- **Egy szülő kiválaszt egy képet → az osztály minden szülőjénél az jelenik meg.** A panel minden ételnél a közös
+  tárhelyről kéri le a legfrissebb képet (percenként legfeljebb egyszer, csak a változásokat).
+- **Jelszóval védett:** közös osztályjelszó (szülő-fiók) és külön admin jelszó. A jelszót a bővítmény nem tárolja,
+  csak a Firebase belépési tokenjét; jelszócsere után mindenkinek újra be kell lépnie.
+- **Jelölés:** a felhőből jött kép bal felső sarkában **„☁️ közös választás”**, a forrásnál
+  **„közös képtár (felhő) · eredeti forrás”**. A csak a gépen lévő saját választás jele továbbra is a zöld ✓.
+- **Visszaállítás, zárolás:** az előző kép megmarad (**↩ Előző kép visszaállítása**). Az admin **🔒 zárolhat**
+  (a szülők nem írhatják át) és **🗑 törölhet**.
+- **Meglévő választások feltöltése:** beállítások → **Saját választásaim feltöltése a közös tárhelyre**. A felhőben
+  már meglévő ételt nem írja felül.
+- **Beillesztett képek csak linkként:** a közös tárba csak https-link kerül. A „Kép másolása” + Ctrl+V a kép eredeti
+  címét is megjegyzi (2.0-tól); ha nincs link, a kép csak a saját gépen marad.
+- **Tárhely:** Google Firebase (Firestore + Authentication, ingyenes Spark csomag, EU-régió), a hivatalos REST API-n át.
+  Saját szerver nincs. Beállítás: [`firebase/SETUP.md`](firebase/SETUP.md); szabályok: [`firebase/firestore.rules`](firebase/firestore.rules).
+- **Adat:** csak ételnév, kép-link, forrás, szerző, licenc. Név, e-mail, gyerekadat, IP-napló a bővítmény részéről nincs.
+
 ## Nyelv: magyar / English (új, 1.5)
 - A beállítások oldal tetején választható: **Automatikus** (a Chrome nyelve szerint), **Magyar** vagy **English**.
 - Angol módban a panel, a képválasztó, a figyelmeztetések és a beállítások is angolul jelennek meg.
@@ -139,7 +156,8 @@ Ha nem érhető el, a bővítmény fordítás nélkül működik.
 - Az oldalról **csak a menü-tooltip szövegét** olvassa; nevet, felhasználói adatot, űrlapot nem.
 - Kifelé csak az **étel neve** megy (Openverse / Wikipédia / opcionálisan Brave Search és Pexels). Cookie nem megy (`credentials: 'omit'`).
 - A képek `referrerpolicy="no-referrer"`-rel töltődnek, így az iskola oldalának címe sem jut el a képszolgáltatóhoz.
-- Engedélyek: `storage`, host: `api.openverse.org`, `commons.wikimedia.org`, `hu.wikipedia.org`; opcionális: `api.search.brave.com`, `api.pexels.com` (csak kulcs megadásakor kéri).
+- Közös képtár (2.0, csak belépés után): a kiválasztott képek linkje + ételnév + forrás a Firebase EU-s tárhelyére kerül, amit csak az osztályjelszóval lehet olvasni.
+- Engedélyek: `storage`, host: `api.openverse.org`, `commons.wikimedia.org`, `hu.wikipedia.org`, `firestore.googleapis.com`, `identitytoolkit.googleapis.com`, `securetoken.googleapis.com` (a közös képtárhoz); opcionális: `api.search.brave.com`, `api.pexels.com` (csak kulcs megadásakor kéri).
   A content script csak a `https://*.e-menza.hu/*` oldalakon fut.
 - Nincs Google Képkereső vagy egyéb scraping. A „Keresés a Google Képekben” gomb csak egy link, amelyet a
   felhasználó maga nyit meg; ilyenkor az étel neve a Google-hoz kerül, mint bármely saját keresésnél.
@@ -157,6 +175,9 @@ Ha nem érhető el, a bővítmény fordítás nélkül működik.
 - `node test/parse.test.js` – a tooltip-szöveg feldolgozásának tesztjei (a 3 valódi képernyőkép szövegével).
 - `node test/query.test.js` – a szóelemző és a találat-pontozó tesztjei (a képernyőképek ételeivel).
 - `node test/i18n.test.js` – a magyar és az angol szövegkészlet teljes-e, és minden használt kulcs létezik-e.
+- `node test/cloud.test.js` – osztálykód, dokumentumazonosító, „csak link” szabály.
+- `cd firebase && npx firebase emulators:exec --project demo-menza --only auth,firestore "node ../test/cloud.emulator.js"` –
+  a közös képtár és a Firestore-szabályok teljes tesztje a Firebase emulátoron (két szülő + admin, zárolás, idegen fiók, data:-kép tiltása). Java 25+ kell.
 - `src/dictionary.js` generált fájl (Wikipédia-szócikkek fő képei + Commons metaadat).
 
 ## English
@@ -165,6 +186,7 @@ Ha nem érhető el, a bővítmény fordítás nélkül működik.
 choice on the e-menza ordering page (`https://*.e-menza.hu`), a friendly panel appears under the menu tooltip with a
 square grid of dish pictures, the source, author and licence of each picture, and a big A/B badge.
 
+- **Shared class library (2.0):** sign in with the shared class password in the settings; a picture one parent picks shows up for every parent (“☁️ shared choice”, source “shared library (cloud)”). Previous picture can be restored; the admin can lock or remove. Only dish name + picture link + source/licence are stored (Google Firebase, EU region). Setup: `firebase/SETUP.md`.
 - **Language:** open the extension's settings (click its icon) → **Language / Nyelv** → *Automatic*, *Magyar* or *English*.
   Dish names come from the e-menza site in Hungarian; in English mode each one shows its English name underneath.
 - **Install (developer mode):** unzip → `chrome://extensions` → turn on **Developer mode** → **Load unpacked** →

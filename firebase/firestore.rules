@@ -1,0 +1,47 @@
+rules_version = '2';
+// Menza Képek – közös képtár szabályai (Firebase Console → Firestore → Rules → ide bemásolni → Publish).
+// Csak a két fiók (szülő = közös osztályjelszó, admin) olvashat és írhat. Más fiók semmit nem lát.
+// Csak ételnév + https kép-link + forrás/licenc tárolható; data:-kép, személyes adat, egyéb mező nem.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function parentEmail() { return 'szulo@menza-kepek.example.com'; }
+    function adminEmail() { return 'admin@menza-kepek.example.com'; }
+    function isAdmin() { return request.auth != null && request.auth.token.email == adminEmail(); }
+    function isMember() { return request.auth != null && (request.auth.token.email == parentEmail() || isAdmin()); }
+
+    function str(v, n) { return v is string && v.size() <= n; }
+    function link(v) { return v is string && v.size() <= 2000 && (v == '' || v.matches('https://[^\\s]+')); }
+    function pick(p) {
+      return p is map
+        && p.keys().hasOnly(['name', 'thumb', 'big', 'page', 'author', 'license', 'licenseUrl', 'source', 'via'])
+        && link(p.get('thumb', '')) && link(p.get('big', '')) && link(p.get('page', '')) && link(p.get('licenseUrl', ''))
+        && str(p.get('name', ''), 2000) && str(p.get('author', ''), 200) && str(p.get('license', ''), 200)
+        && str(p.get('source', ''), 200) && str(p.get('via', ''), 200);
+    }
+    function valid(d) {
+      return d.keys().hasOnly(['name', 'thumb', 'big', 'page', 'author', 'license', 'licenseUrl', 'source', 'via',
+                               'updatedAt', 'locked', 'deleted', 'prev'])
+        && d.keys().hasAll(['name', 'thumb', 'updatedAt', 'locked', 'deleted'])
+        && d.updatedAt == request.time
+        && d.locked is bool && d.deleted is bool
+        && d.name is string && d.name.size() > 0 && d.name.size() <= 2000
+        && pick({
+             'name': d.name, 'thumb': d.thumb, 'big': d.get('big', ''), 'page': d.get('page', ''),
+             'author': d.get('author', ''), 'license': d.get('license', ''), 'licenseUrl': d.get('licenseUrl', ''),
+             'source': d.get('source', ''), 'via': d.get('via', '') })
+        && (d.deleted || d.thumb.size() > 0)
+        && (d.get('prev', null) == null || pick(d.prev));
+    }
+
+    match /dishes/{id} {
+      allow read: if isMember();
+      // szülő: új kép / csere, de zárolt képet nem írhat át, zárolni és törölni nem tud
+      allow create: if isMember() && valid(request.resource.data)
+        && (isAdmin() || (request.resource.data.locked == false && request.resource.data.deleted == false));
+      allow update: if isMember() && valid(request.resource.data)
+        && (isAdmin() || (resource.data.locked == false && request.resource.data.locked == false
+                          && request.resource.data.deleted == false));
+      allow delete: if isAdmin();
+    }
+  }
+}

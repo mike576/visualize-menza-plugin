@@ -30,6 +30,32 @@
   <p class="small" data-i18n="opt.langNote"></p>
 </section>
 
+<section id="cloudSection">
+  <h2 data-i18n="opt.cloudH">☁️ Közös képtár (az osztály szüleinek)</h2>
+  <p class="small" data-i18n="opt.cloud1"></p>
+  <div id="cloudState" class="small" style="font-weight:700"></div>
+  <div id="cloudWarn" class="small" style="display:none;background:#fff4d6;border:2px solid #f2b84b;color:#6b4a00;border-radius:10px;padding:6px 10px;margin-top:6px"></div>
+  <div id="cloudCodeBox" style="display:none;margin-top:8px">
+    <label class="small" for="cloudCode" data-i18n="opt.cloudCodeL">Osztálykód (a szervezőtől kapod):</label>
+    <textarea id="cloudCode" rows="3" autocomplete="off" spellcheck="false" style="width:100%;padding:8px;border:2px solid #d9a3ec;border-radius:8px;box-sizing:border-box;font-family:monospace"></textarea>
+    <button id="cloudCodeSave" data-i18n="opt.save">Mentés</button>
+  </div>
+  <div id="cloudLoginBox" style="display:none;margin-top:8px">
+    <input type="password" id="cloudPw" data-i18n-ph="opt.cloudPwPh" autocomplete="off">
+    <label class="small"><input type="checkbox" id="cloudAdmin"> <span data-i18n="opt.cloudAdmin">Admin vagyok (zárolás, törlés)</span></label><br>
+    <button id="cloudLogin" data-i18n="opt.cloudLogin">Belépés</button>
+  </div>
+  <div id="cloudInBox" style="display:none;margin-top:8px">
+    <button id="cloudUpload" data-i18n="opt.cloudUpload">Saját választásaim feltöltése a közös tárhelyre</button>
+    <button id="cloudSync" class="secondary" data-i18n="opt.cloudSync">Frissítés most</button>
+    <button id="cloudLogout" class="secondary" data-i18n="opt.cloudLogout">Kilépés</button>
+    <button id="cloudShare" class="secondary" style="display:none" data-i18n="opt.cloudShare">Osztálykód másolása</button>
+    <button id="cloudChangeCode" class="secondary" style="display:none" data-i18n="opt.cloudChangeCode">Másik osztálykód</button>
+    <p class="small" data-i18n="opt.cloudUploadNote"></p>
+  </div>
+  <div id="cloudMsg" class="small" style="white-space:pre-line"></div>
+</section>
+
 <section>
   <h2 data-i18n="opt.privacyH">Adatvédelem</h2>
   <p class="small" data-i18n="opt.privacy">A bővítmény nem gyűjt és nem küld személyes adatot. A képkereséshez csak az étel neve
