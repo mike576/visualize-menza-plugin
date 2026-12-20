@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="hu">
+<head>
+<meta charset="utf-8">
+<title>Menza Képek – beállítások</title>
+<style>
+  body { font: 15px/1.5 system-ui, sans-serif; color: #2d2340; max-width: 680px; margin: 32px auto; padding: 0 16px; }
+  header { display: flex; align-items: center; gap: 12px; }
+  header img { width: 56px; height: 56px; }
+  h1 { color: #7b2f9e; font-size: 22px; margin: 0; }
+  section { background: #faf5fd; border-radius: 14px; padding: 14px 18px; margin: 16px 0; }
+  h2 { font-size: 16px; margin: 0 0 6px; color: #7b2f9e; }
+  input[type=password] { width: 100%; padding: 8px; border: 2px solid #d9a3ec; border-radius: 8px; box-sizing: border-box; }
+  button { background: #8e3bb5; color: #fff; border: 0; border-radius: 999px; padding: 8px 16px; font-weight: 700; cursor: pointer; margin-top: 8px; }
+  button.secondary { background: #fff; color: #8e3bb5; border: 2px solid #8e3bb5; }
+  .small { font-size: 13px; color: #6b5a7a; }
+</style>
+</head>
+<body>
+<header><img src="../assets/logo.svg" alt="Orchidea"><h1>Menza Képek – beállítások</h1></header>
+
+<section>
+  <h2>Adatvédelem</h2>
+  <p class="small">A bővítmény nem gyűjt és nem küld személyes adatot. A képkereséshez csak az étel neve
+  (pl. „paradicsomleves”) megy ki az Openverse / Wikipédia / (opcionálisan) Pexels felé. Nincs saját szerver,
+  nincs statisztika, nincs reklám. A megtalált képek címét csak ezen a gépen tároljuk.</p>
+</section>
+
+<section>
+  <h2>Online képkeresés</h2>
+  <label><input type="checkbox" id="useOnline"> Keressen képet az interneten (Openverse, Wikipédia), ha a beépített szótárban nincs</label>
+  <p class="small">Kikapcsolva csak a beépített szótár képei jelennek meg.</p>
+</section>
+
+<section>
+  <h2>Pexels (nem kötelező)</h2>
+  <p class="small">Ha van saját ingyenes Pexels API-kulcsod, itt megadhatod. Mentéskor a Chrome engedélyt kér az api.pexels.com eléréséhez.</p>
+  <input type="password" id="pexelsKey" placeholder="Pexels API-kulcs" autocomplete="off">
+  <button id="savePexels">Mentés</button> <button id="removePexels" class="secondary">Törlés</button>
+  <div id="pexelsMsg" class="small"></div>
+</section>
+
+<section>
+  <h2>Gyorsítótár</h2>
+  <p class="small" id="cacheInfo"></p>
+  <button id="clearCache" class="secondary">Gyorsítótár és tiltott képek törlése</button>
+</section>
+<script src="options.js"></script>
+</body>
+</html>
