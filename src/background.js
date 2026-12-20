@@ -1,32 +1,34 @@
 // Service worker: képkeresés a felhasználó gépén. Nincs saját szerver, nincs analitika.
-// Kifelé csak az étel neve megy (pl. "paradicsomleves"), személyes adat soha.
+// Kifelé csak az étel neve / angol keresőkifejezése megy (pl. "broccoli cream soup"), személyes adat soha.
 import './parse.js';
+import './query.js';
 import { DICTIONARY, KEYWORDS } from './dictionary.js';
 
 const { normalize } = self.MenzaParse;
+const { analyze, score, fold } = self.MenzaQuery;
 const CACHE_KEY = 'imgCache';
 const BANNED_KEY = 'bannedUrls';
 const NEGATIVE_TTL_MS = 7 * 24 * 3600 * 1000; // "nincs kép" eredmény 7 napig érvényes
+const APPROX_TTL_MS = 3 * 24 * 3600 * 1000; // "hasonló kép" 3 nap múlva újrapróbáljuk
 const MAX_CACHE = 3000;
 const SAFE_LICENSES = /^(cc0|pdm|by|by-sa|by-nd|by-nc|by-nc-sa|by-nc-nd)$/i;
-const API_HEADERS = { 'Api-User-Agent': 'MenzaKepek-ChromeExtension/1.0' }; // általános, személyes adat nélkül
+const COMMONS_LICENSE = /^(cc0|cc[ -]?by|public domain|pd\b|pdm)/i;
+const API_HEADERS = { 'Api-User-Agent': 'MenzaKepek-ChromeExtension/1.1' }; // általános, személyes adat nélkül
 
 chrome.action.onClicked.addListener(() => chrome.runtime.openOptionsPage());
 
 chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-  if (msg?.type === 'lookup') {
-    lookup(msg.name, msg.en).then(sendResponse, (e) => sendResponse({ error: String(e) }));
-    return true;
+  const reply = (p) => { p.then(sendResponse, (e) => sendResponse({ error: String(e) })); return true; };
+  switch (msg?.type) {
+    case 'lookup': return reply(lookup(msg.name, msg.en));
+    case 'ban': return reply(ban(msg.name, msg.url).then(() => lookup(msg.name, msg.en)));
+    case 'candidates': return reply(candidates(msg.name, msg.en, msg.q));
+    case 'pick': return reply(pick(msg.name, msg.item));
+    case 'clearCache': return reply(chrome.storage.local.remove([CACHE_KEY]).then(() => { cacheMem = {}; return true; }));
+    case 'exportPicks': return reply(exportPicks());
+    case 'importPicks': return reply(importPicks(msg.data));
+    default: return false;
   }
-  if (msg?.type === 'ban') {
-    ban(msg.name, msg.url).then(() => lookup(msg.name, msg.en)).then(sendResponse, () => sendResponse(null));
-    return true;
-  }
-  if (msg?.type === 'clearCache') {
-    chrome.storage.local.remove([CACHE_KEY]).then(() => sendResponse(true));
-    return true;
-  }
-  return false;
 });
 
 // ---------- tárolás ----------
@@ -39,7 +41,7 @@ let saveTimer = null;
 async function putCache(key, value) {
   const c = await getCache();
   c[key] = { ...value, ts: Date.now() };
-  const keys = Object.keys(c);
+  const keys = Object.keys(c).filter((k) => !c[k].pinned); // a kézzel választott képeket sosem dobjuk ki
   if (keys.length > MAX_CACHE) {
     keys.sort((a, b) => c[a].ts - c[b].ts).slice(0, keys.length - MAX_CACHE).forEach((k) => delete c[k]);
   }
@@ -59,6 +61,39 @@ async function ban(name, url) {
   const c = await getCache();
   delete c[normalize(name)];
   await chrome.storage.local.set({ [CACHE_KEY]: c });
+}
+async function pick(name, item) {
+  if (!item?.thumb) return null;
+  const b = await getBanned();
+  if (b.delete(item.thumb)) await chrome.storage.local.set({ [BANNED_KEY]: [...b] });
+  const clean = pickFields(item);
+  await putCache(normalize(name), { ...clean, pinned: true, via: 'saját választás' });
+  return { ...clean, pinned: true, via: 'saját választás' };
+}
+function pickFields(r) {
+  const { thumb, big, page, author, license, licenseUrl, source } = r;
+  return { thumb, big: big || thumb, page, author, license, licenseUrl, source };
+}
+// A kézzel kiválasztott képek exportja/importja (pl. hogy egy osztály megossza egymással) – csak ételnév + kép-URL.
+async function exportPicks() {
+  const c = await getCache();
+  const out = {};
+  for (const [k, v] of Object.entries(c)) if (v.pinned) out[k] = pickFields(v);
+  return out;
+}
+async function importPicks(data) {
+  if (!data || typeof data !== 'object') return 0;
+  let n = 0;
+  for (const [k, v] of Object.entries(data)) {
+    if (typeof k !== 'string' || !v || typeof v.thumb !== 'string' || !/^https:\/\//.test(v.thumb)) continue;
+    const item = pickFields(v);
+    for (const f of Object.keys(item)) if (item[f] != null && typeof item[f] !== 'string') delete item[f];
+    if (item.big && !/^https:\/\//.test(item.big)) item.big = item.thumb;
+    if (item.page && !/^https:\/\//.test(item.page)) item.page = '';
+    await putCache(normalize(k), { ...item, pinned: true, via: 'saját választás' });
+    n++;
+  }
+  return n;
 }
 async function getSettings() {
   const s = await chrome.storage.local.get(['pexelsKey', 'useOnline']);
@@ -81,34 +116,59 @@ async function doLookup(key, name, en) {
   const banned = await getBanned();
   const ok = (r) => r && r.thumb && !banned.has(r.thumb);
 
-  // 1. helyi gyorsítótár
+  // 1. helyi gyorsítótár (a kézzel választott kép mindig nyer)
   const cache = await getCache();
   const hit = cache[key];
-  if (hit && (hit.none ? Date.now() - hit.ts < NEGATIVE_TTL_MS : ok(hit))) return hit.none ? null : hit;
+  if (hit) {
+    const age = Date.now() - hit.ts;
+    if (hit.none && age < NEGATIVE_TTL_MS) return null;
+    if (!hit.none && ok(hit) && (hit.pinned || !hit.approx || age < APPROX_TTL_MS)) return hit;
+  }
 
-  // 2. beépített szótár – konkrét ételnév (leghosszabb egyező kulcs nyer)
-  const dict = dictMatch(key, false);
+  const a = analyze(name, (en || '').trim() || null);
+
+  // 2. beépített szótár – konkrét ételnév, de csak ha az étel típusa is egyezik
+  //    (a „spenót” bejegyzés ne adjon spenótképet a „spenótos tésztához”)
+  const dict = dictMatch(key, a);
   if (ok(dict)) return dict; // statikus adat, nem kell cache-elni
 
   const settings = await getSettings();
-  const query = (en || '').trim();
-  let r = null;
   const errors = { n: 0 };
+  let best = null; // a legjobb (nem feltétlenül „jó”) jelölt
+  const consider = (list) => {
+    for (const c of list || []) {
+      if (!ok(c)) continue;
+      const sc = score(c.text, a);
+      if (!best || sc.score > best.sc.score) best = { c, sc };
+    }
+    return best && best.sc.good;
+  };
+
   if (settings.useOnline) {
-    // 3. Openverse (kulcs nélkül, max 1 kérés/mp; névtelen napi kvóta esetén kihagyjuk)
-    r = await safe(() => openverse(query || name, banned, !!query), errors);
-    // 4. magyar Wikipédia fő kép (Commons-licencadatokkal)
-    if (!ok(r)) r = await safe(() => wikipedia(name, banned), errors);
+    const qs = a.queries.slice(0, 4);
+    // 3. Openverse – csak az első kifejezésre (névtelen napi kvóta ~10 keresés)
+    if (qs[0]) consider(await safe(() => openverse(qs[0]), errors));
+    // 4. Wikimedia Commons fájlkeresés, egyre általánosabb kifejezésekkel, + magyar Wikipédia
+    for (const q of qs) {
+      if (best?.sc.good) break;
+      consider(await safe(() => commons(q, 12), errors));
+    }
+    if (!best?.sc.good) consider(await safe(() => wikipedia(name), errors));
     // 5. Pexels (opcionális, saját kulccsal)
-    if (!ok(r) && settings.pexelsKey) r = await safe(() => pexels(query || name, settings.pexelsKey, banned), errors);
+    if (!best?.sc.good && settings.pexelsKey) consider(await safe(() => pexels(qs[0] || name, settings.pexelsKey), errors));
   }
-  // +1. kulcsszavas tartalék a szótárból (pl. "…leves" → leves-kép)
-  if (!ok(r)) {
-    const kw = dictMatch(key, true);
-    if (ok(kw)) return kw;
-  }
-  if (ok(r)) {
+
+  if (best?.sc.good) {
+    const r = { ...pickFields(best.c), via: best.c.via, score: best.sc.score };
     await putCache(key, r);
+    return r;
+  }
+  // +1. nincs biztos találat → általános kép az étel típusa szerint, „hasonló kép” jelöléssel
+  const kw = keywordMatch(key, a);
+  const approx = ok(kw) ? kw : best && best.sc.score >= 3 ? { ...pickFields(best.c), via: best.c.via } : null;
+  if (approx) {
+    const r = { ...approx, approx: true };
+    if (settings.useOnline && !errors.n) await putCache(key, r);
     return r;
   }
   // "nincs kép"-et csak akkor jegyzünk meg, ha minden forrás rendben válaszolt (nem hálózati hiba / kvóta)
@@ -116,67 +176,118 @@ async function doLookup(key, name, en) {
   return null;
 }
 
+/** Több jelölt a kép-választóhoz (kattintásra nyíló nagy nézet). q = a felhasználó saját keresőszava. */
+async function candidates(name, en, q) {
+  const a = analyze(name, (en || '').trim() || null);
+  const banned = await getBanned();
+  const seen = new Set();
+  const out = [];
+  const add = (list, custom) => {
+    for (const c of list || []) {
+      if (!c.thumb || seen.has(c.thumb) || banned.has(c.thumb)) continue;
+      const sc = score(c.text, custom ? analyze(q) : a);
+      if (sc.bad || sc.score <= -6) continue; // nyilvánvalóan nem étel / nem gyereknek való
+      seen.add(c.thumb);
+      out.push({ ...pickFields(c), via: c.via, score: custom ? sc.score + 100 - out.length : sc.score });
+    }
+  };
+  if (q && q.trim()) {
+    const qq = q.trim().slice(0, 80);
+    const qa = analyze(qq);
+    add(await safe(() => commons(qq, 16)), true);
+    if (qa.queries[0] && qa.queries[0] !== qq) add(await safe(() => commons(qa.queries[0], 12)), true);
+  } else {
+    const k = normalize(name);
+    const d = dictMatch(k, a);
+    if (d) add([{ ...d, text: d.matched + ' ' + a.type }]);
+    for (const qq of a.queries.slice(0, 3)) add(await safe(() => commons(qq, 12)));
+    add(await safe(() => wikipedia(name)));
+    const kw = keywordMatch(k, a);
+    if (kw) add([{ ...kw, text: kw.matched }]);
+  }
+  out.sort((x, y) => y.score - x.score);
+  return { items: out.slice(0, 15), queries: a.queries.slice(0, 3) };
+}
+
 async function safe(fn, errors) {
   try { return await fn(); } catch (e) { if (errors) errors.n++; console.warn('[MenzaKepek]', String(e)); return null; }
 }
 
-function dictMatch(key, generic) {
-  const table = generic ? KEYWORDS : DICTIONARY;
-  let best = null;
-  for (const k of Object.keys(table)) {
-    if (key.includes(k) && (!best || k.length > best.length)) best = k;
+// a szótár kulcsai ékezet nélkül is egyeznek
+const DICT_F = Object.keys(DICTIONARY).map((k) => [fold(k), k]).sort((x, y) => y[0].length - x[0].length);
+const KW_F = Object.keys(KEYWORDS).map((k) => [fold(k), k]).sort((x, y) => y[0].length - x[0].length);
+function dictMatch(key, a) {
+  const f = fold(key);
+  for (const [fk, k] of DICT_F) {
+    if (!f.includes(fk)) continue;
+    // Elfogadjuk, ha a kulcs az ételnév nagy részét lefedi, vagy tartalmazza az étel típusát
+    // („paradicsomleves” ⊃ „leves”), de nem csak a puszta típus, ha van összetevő is
+    // (a „főzelék” kép ne legyen a „spenótfőzeléké”, a „kakaó” ne a „kakaós csigáé”).
+    const fkc = fk.replace(/ /g, '');
+    const covers = fkc.length >= (a.mainFolded || f.replace(/ /g, '')).length * 0.6;
+    const typed = a.typeHu && fkc.includes(a.typeHu) && !(fkc === a.typeHu && a.ingHu.length);
+    if (!covers && !typed) continue;
+    return { ...DICTIONARY[k], via: 'szótár', matched: k };
   }
-  return best ? { ...table[best], via: generic ? 'kulcsszó' : 'szótár', matched: best } : null;
+  return null;
+}
+// Általános kép: először az étel TÍPUSA (leves, tészta, mártás), csak utána egy összetevő.
+function keywordMatch(key, a) {
+  const f = fold(key);
+  if (a.typeHu) {
+    const t = KW_F.find(([fk]) => a.typeHu.includes(fk) || fk.includes(a.typeHu));
+    if (t) return { ...KEYWORDS[t[1]], via: 'általános kép', matched: t[1] };
+  }
+  for (const [fk, k] of KW_F) if (f.includes(fk)) return { ...KEYWORDS[k], via: 'általános kép', matched: k };
+  return null;
+}
+
+// ---------- sebességkorlát forrásonként ----------
+function limiter(minGapMs) {
+  let last = 0, chain = Promise.resolve();
+  return () => {
+    const p = chain.then(async () => {
+      const wait = last + minGapMs - Date.now();
+      if (wait > 0) await new Promise((r) => setTimeout(r, wait));
+      last = Date.now();
+    });
+    chain = p.catch(() => {});
+    return p;
+  };
+}
+const openverseSlot = limiter(1100); // max 1 kérés/mp
+const wikiSlot = limiter(700);
+async function blocked(k) { return Date.now() < ((await chrome.storage.local.get(k))[k] || 0); }
+async function block(k, res, dflt) {
+  const ra = Math.min(Number(res.headers.get('retry-after')) || dflt, 24 * 3600);
+  await chrome.storage.local.set({ [k]: Date.now() + ra * 1000 });
+  return ra;
 }
 
 // ---------- Openverse ----------
-let lastOpenverse = 0;
-let ovChain = Promise.resolve();
-function openverseSlot() {
-  // sorba állítja a kéréseket, hogy legfeljebb 1 kérés/mp menjen ki
-  const p = ovChain.then(async () => {
-    const wait = lastOpenverse + 1100 - Date.now();
-    if (wait > 0) await new Promise((r) => setTimeout(r, wait));
-    lastOpenverse = Date.now();
-  });
-  ovChain = p.catch(() => {});
-  return p;
-}
 const OV_BLOCK_KEY = 'openverseBlockedUntil';
-async function openverse(q, banned, english) {
-  const until = (await chrome.storage.local.get(OV_BLOCK_KEY))[OV_BLOCK_KEY] || 0;
-  if (Date.now() < until) return null; // kvóta kimerült – a Wikipédia veszi át
-  const queries = [q];
-  const words = q.split(/\s+/);
-  if (words.length > 2) queries.push(words.slice(0, english ? 2 : 1).join(' '));
-  for (const qq of queries) {
-    await openverseSlot();
-    const u = new URL('https://api.openverse.org/v1/images/');
-    u.search = new URLSearchParams({ q: qq + (english ? ' food' : ''), page_size: '10', mature: 'false' });
-    const res = await fetch(u, { credentials: 'omit' });
-    if (res.status === 429) {
-      const ra = Math.min(Number(res.headers.get('retry-after')) || 3600, 24 * 3600);
-      await chrome.storage.local.set({ [OV_BLOCK_KEY]: Date.now() + ra * 1000 });
-      throw new Error('Openverse kvóta (429), szünet ' + ra + ' mp');
-    }
-    if (!res.ok) throw new Error('Openverse ' + res.status);
-    const data = await res.json();
-    for (const it of data.results || []) {
-      if (it.mature || !SAFE_LICENSES.test(it.license || '')) continue;
-      const thumb = it.thumbnail || it.url;
-      if (!thumb || banned.has(thumb)) continue;
-      return {
-        thumb,
-        page: it.foreign_landing_url || it.url,
-        author: it.creator || 'ismeretlen',
-        license: licenseLabel(it.license, it.license_version),
-        licenseUrl: it.license_url || '',
-        source: 'Openverse' + (it.source ? ' / ' + it.source : ''),
-        via: 'Openverse',
-      };
-    }
-  }
-  return null;
+async function openverse(q) {
+  if (await blocked(OV_BLOCK_KEY)) return null; // kvóta kimerült – a Commons veszi át
+  await openverseSlot();
+  const u = new URL('https://api.openverse.org/v1/images/');
+  u.search = new URLSearchParams({ q, page_size: '20', mature: 'false' });
+  const res = await fetch(u, { credentials: 'omit' });
+  if (res.status === 429) throw new Error('Openverse kvóta (429), szünet ' + (await block(OV_BLOCK_KEY, res, 3600)) + ' mp');
+  if (!res.ok) throw new Error('Openverse ' + res.status);
+  const data = await res.json();
+  return (data.results || [])
+    .filter((it) => !it.mature && SAFE_LICENSES.test(it.license || '') && (it.thumbnail || it.url))
+    .map((it) => ({
+      thumb: it.thumbnail || it.url,
+      big: it.url || it.thumbnail,
+      page: it.foreign_landing_url || it.url,
+      author: it.creator || 'ismeretlen',
+      license: licenseLabel(it.license, it.license_version),
+      licenseUrl: it.license_url || '',
+      source: 'Openverse' + (it.source ? ' / ' + it.source : ''),
+      via: 'Openverse',
+      text: [it.title, ...(it.tags || []).map((t) => t.name)].join(' '),
+    }));
 }
 function licenseLabel(l, v) {
   if (!l) return '';
@@ -185,60 +296,82 @@ function licenseLabel(l, v) {
   return 'CC ' + l.toUpperCase() + (v ? ' ' + v : '');
 }
 
-// ---------- Wikipédia / Commons ----------
-async function wikiApi(params) {
-  const u = new URL('https://hu.wikipedia.org/w/api.php');
+// ---------- Wikimedia Commons / Wikipédia ----------
+const WIKI_BLOCK_KEY = 'wikiBlockedUntil';
+async function wikiApi(host, params) {
+  if (await blocked(WIKI_BLOCK_KEY)) throw new Error('Wikimedia szünet (429)');
+  await wikiSlot();
+  const u = new URL(`https://${host}/w/api.php`);
   u.search = new URLSearchParams({ format: 'json', formatversion: '2', origin: '*', ...params });
   const res = await fetch(u, { credentials: 'omit', headers: API_HEADERS });
-  if (!res.ok) throw new Error('Wikipedia ' + res.status);
+  if (res.status === 429) throw new Error('Wikimedia 429, szünet ' + (await block(WIKI_BLOCK_KEY, res, 600)) + ' mp');
+  if (!res.ok) throw new Error(host + ' ' + res.status);
   return res.json();
 }
 const strip = (h) => (h || '').replace(/<[^>]+>/g, '').replace(/\s+/g, ' ').trim();
-async function wikipedia(name, banned) {
-  const s = await wikiApi({
+const bigOf = (thumb) => (thumb || '').replace(/\/500px-/, '/960px-');
+function commonsItem(p, extraText) {
+  const ii = p.imageinfo?.[0];
+  if (!ii) return null;
+  const m = ii.extmetadata || {};
+  const lic = strip(m.LicenseShortName?.value);
+  if (!COMMONS_LICENSE.test(lic)) return null;
+  const thumb = ii.thumburl || ii.url;
+  return {
+    thumb,
+    big: ii.thumburl ? bigOf(ii.thumburl) : ii.url,
+    page: ii.descriptionurl,
+    author: strip(m.Artist?.value).slice(0, 80) || 'ismeretlen',
+    license: lic || 'lásd forrás',
+    licenseUrl: m.LicenseUrl?.value || '',
+    source: 'Wikimedia Commons',
+    via: 'Commons',
+    text: [p.title.replace(/^File:/, '').replace(/\.\w+$/, ''), strip(m.Categories?.value).replace(/\|/g, ' '),
+      strip(m.ObjectName?.value), extraText || ''].join(' '),
+  };
+}
+const II = { prop: 'imageinfo', iiprop: 'url|extmetadata', iiurlwidth: '500',
+  iiextmetadatafilter: 'Artist|LicenseShortName|LicenseUrl|Categories|ObjectName' };
+async function commons(q, limit) {
+  const s = await wikiApi('commons.wikimedia.org', {
+    action: 'query', generator: 'search', gsrsearch: q + ' filetype:bitmap', gsrnamespace: '6',
+    gsrlimit: String(limit || 12), ...II,
+  });
+  return (s.query?.pages || [])
+    .sort((a, b) => (a.index ?? 99) - (b.index ?? 99))
+    .map((p) => commonsItem(p))
+    .filter(Boolean);
+}
+async function wikipedia(name) {
+  const s = await wikiApi('hu.wikipedia.org', {
     action: 'query', generator: 'search', gsrsearch: name, gsrlimit: '3', gsrnamespace: '0',
     prop: 'pageimages', piprop: 'name', redirects: '1',
   });
-  const pages = (s.query?.pages || []).sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
-  for (const p of pages) {
-    if (!p.pageimage) continue;
-    const info = await wikiApi({
-      action: 'query', titles: 'File:' + p.pageimage, prop: 'imageinfo',
-      iiprop: 'url|extmetadata', iiurlwidth: '400',
-    });
-    const ii = info.query?.pages?.[0]?.imageinfo?.[0];
-    if (!ii || banned.has(ii.thumburl)) continue;
-    const m = ii.extmetadata || {};
-    return {
-      thumb: ii.thumburl || ii.url,
-      page: ii.descriptionurl,
-      author: strip(m.Artist?.value).slice(0, 80) || 'ismeretlen',
-      license: strip(m.LicenseShortName?.value) || 'lásd forrás',
-      licenseUrl: m.LicenseUrl?.value || '',
-      source: 'Wikipédia: ' + p.title,
-      via: 'Wikipédia',
-    };
-  }
-  return null;
+  const pages = (s.query?.pages || []).filter((p) => p.pageimage).sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
+  if (!pages.length) return [];
+  const info = await wikiApi('hu.wikipedia.org', {
+    action: 'query', titles: pages.map((p) => 'File:' + p.pageimage).join('|'), ...II,
+  });
+  const byFile = new Map((info.query?.pages || []).map((p) => [fold(p.title.replace(/^(File|Fájl):/, '')), p]));
+  return pages.map((p) => {
+    const fp = byFile.get(fold(p.pageimage.replace(/_/g, ' ')));
+    const it = fp && commonsItem(fp, p.title);
+    return it && { ...it, source: 'Wikipédia: ' + p.title, via: 'Wikipédia' };
+  }).filter(Boolean);
 }
 
 // ---------- Pexels (opcionális) ----------
-async function pexels(q, key, banned) {
+async function pexels(q, key) {
   const granted = await chrome.permissions.contains({ origins: ['https://api.pexels.com/*'] });
   if (!granted) return null;
   const u = new URL('https://api.pexels.com/v1/search');
-  u.search = new URLSearchParams({ query: q, per_page: '5' });
+  u.search = new URLSearchParams({ query: q, per_page: '10' });
   const res = await fetch(u, { credentials: 'omit', headers: { Authorization: key } });
   if (!res.ok) throw new Error('Pexels ' + res.status);
   const data = await res.json();
-  for (const ph of data.photos || []) {
-    const thumb = ph.src?.medium;
-    if (!thumb || banned.has(thumb)) continue;
-    return {
-      thumb, page: ph.url, author: ph.photographer || 'ismeretlen',
-      license: 'Pexels License', licenseUrl: 'https://www.pexels.com/license/',
-      source: 'Pexels', via: 'Pexels',
-    };
-  }
-  return null;
+  return (data.photos || []).filter((ph) => ph.src?.medium).map((ph) => ({
+    thumb: ph.src.medium, big: ph.src.large || ph.src.medium, page: ph.url, author: ph.photographer || 'ismeretlen',
+    license: 'Pexels License', licenseUrl: 'https://www.pexels.com/license/',
+    source: 'Pexels', via: 'Pexels', text: (ph.alt || '') + ' ' + q,
+  }));
 }

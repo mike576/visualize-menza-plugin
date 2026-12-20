@@ -136,6 +136,7 @@
 
   function scheduleHide() {
     clearTimeout(hideTimer);
+    if (modalOpen) return; // nagy nézet nyitva – a panel maradjon
     hideTimer = setTimeout(() => {
       current = null;
       hidePanel();
@@ -265,7 +266,7 @@
       for (const name of g.items) grid.append(card(name));
       panel.append(grid);
     }
-    panel.append(el('div', 'foot', 'A képek tájékoztató jellegűek – a valódi étel eltérhet. 😊'));
+    panel.append(el('div', 'foot', 'Kattints egy képre a nagyításhoz vagy egy jobb kép választásához. A képek tájékoztató jellegűek. 😊'));
   }
 
   function card(name) {
@@ -283,9 +284,16 @@
     promise.then((r) => {
       box.classList.remove('loading');
       credit.replaceChildren();
+      box.onclick = null;
+      box.classList.remove('zoom');
       if (!r) {
         box.replaceChildren(el('span', 'ph', emojiFor(name)));
-        credit.append(el('span', 'muted', 'nincs kép'));
+        credit.append(el('span', 'muted', 'nincs kép – kattints és keress'));
+        box.classList.add('zoom');
+        box.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); openModal(name, null, (nr) => {
+          results.set(name, Promise.resolve(nr));
+          fill(c, box, credit, name, Promise.resolve(nr));
+        }); };
         return;
       }
       const img = el('img', 'pic');
@@ -300,6 +308,14 @@
         if (ar > 1.7 || ar < 0.6) img.classList.add('fit');
       };
       box.replaceChildren(img);
+      if (r.approx) box.append(el('span', 'approx', 'hasonló kép'));
+      if (r.pinned) box.append(el('span', 'pinned', '✓'));
+      box.classList.add('zoom');
+      box.title = 'Kattints rá – nagyobb kép és más képek közül választhatsz';
+      box.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); openModal(name, r, (nr) => {
+        results.set(name, Promise.resolve(nr));
+        fill(c, box, credit, name, Promise.resolve(nr));
+      }); };
 
       const info = el('a', 'src', 'ℹ️ forrás');
       info.href = r.page || r.thumb;
@@ -325,6 +341,127 @@
       row.append(info, bad);
       credit.append(row, meta);
     });
+  }
+
+  // ---------- nagy nézet + képválasztó (kattintásra) ----------
+  let modalOpen = false;
+  function openModal(name, cur, onPick) {
+    if (modalOpen) return;
+    modalOpen = true;
+    clearTimeout(hideTimer);
+    const ov = el('div', 'overlay');
+    const box = el('div', 'modal');
+    box.setAttribute('role', 'dialog');
+    box.setAttribute('aria-label', name);
+    const close = el('button', 'x', '✕');
+    close.title = 'Bezárás (Esc)';
+    const h = el('div', 'mhead');
+    h.append(el('div', 'mtitle', name), close);
+    const stage = el('div', 'stage');
+    const bigImg = el('img', 'big');
+    bigImg.referrerPolicy = 'no-referrer';
+    const cap = el('div', 'mcap');
+    const okBtn = el('button', 'ok', '✓ Ez legyen a kép!');
+    okBtn.hidden = true;
+    stage.append(bigImg);
+    let selected = cur;
+    function show(r, isNew) {
+      selected = r;
+      cap.replaceChildren();
+      if (!r) { bigImg.hidden = true; stage.classList.add('empty'); stage.dataset.emoji = emojiFor(name); return; }
+      stage.classList.remove('empty');
+      bigImg.hidden = false;
+      bigImg.alt = name;
+      bigImg.src = r.thumb; // gyorsan megjelenik, aztán jön a nagy változat
+      if (r.big && r.big !== r.thumb) {
+        const hi = new Image();
+        hi.referrerPolicy = 'no-referrer';
+        hi.onload = () => { if (selected === r) bigImg.src = r.big; };
+        hi.src = r.big;
+      }
+      const a = el('a', 'src', 'ℹ️ forrás');
+      a.href = r.page || r.thumb; a.target = '_blank'; a.rel = 'noopener noreferrer';
+      cap.append(a, el('span', 'meta2', ` © ${r.author} · ${r.license} · ${r.source}`));
+      okBtn.hidden = !isNew;
+    }
+    show(cur, false);
+
+    const sub = el('div', 'msub', 'Nem ez az? Válassz jobbat:');
+    const grid = el('div', 'alts loading');
+    grid.append(el('div', 'hint', 'Képek keresése… 🔎'));
+    const form = el('form', 'search');
+    const inp = el('input');
+    inp.type = 'search';
+    inp.placeholder = 'Keress rá másképp (pl. brokkolileves, chicken stew)';
+    inp.maxLength = 80;
+    const go = el('button', 'go', '🔍 Keresés');
+    go.type = 'submit';
+    form.append(inp, go);
+    form.addEventListener('submit', (e) => { e.preventDefault(); loadAlts(inp.value); });
+    for (const t of ['keydown', 'keyup', 'keypress']) inp.addEventListener(t, (e) => e.stopPropagation());
+
+    box.append(h, stage, cap, okBtn, sub, form, grid);
+    ov.append(box);
+    shadow.append(ov);
+    close.focus();
+
+    let seq = 0;
+    async function loadAlts(q) {
+      const my = ++seq;
+      grid.classList.add('loading');
+      grid.replaceChildren(el('div', 'hint', 'Képek keresése… 🔎'));
+      let res = null;
+      try {
+        const en = q ? null : await toEnglish(name);
+        res = await chrome.runtime.sendMessage({ type: 'candidates', name, en, q: q || '' });
+      } catch { res = null; }
+      if (my !== seq || !modalOpen) return;
+      grid.classList.remove('loading');
+      grid.replaceChildren();
+      const items = (res && res.items) || [];
+      if (!items.length) {
+        grid.append(el('div', 'hint', res && res.error ? 'Most nem érhető el a képkereső, próbáld később. 🙂' : 'Nincs találat – próbálj más szót! 🙂'));
+        return;
+      }
+      for (const it of items) {
+        const b = el('button', 'alt');
+        const im = el('img');
+        im.referrerPolicy = 'no-referrer';
+        im.loading = 'lazy';
+        im.src = it.thumb;
+        im.alt = '';
+        im.onerror = () => b.remove();
+        b.title = `${it.author} · ${it.license} (${it.via || it.source})`;
+        if (cur && it.thumb === cur.thumb) b.classList.add('on');
+        b.append(im);
+        b.addEventListener('click', () => {
+          grid.querySelectorAll('.alt.on').forEach((x) => x.classList.remove('on'));
+          b.classList.add('on');
+          show(it, !cur || it.thumb !== cur.thumb);
+        });
+        grid.append(b);
+      }
+    }
+    okBtn.addEventListener('click', async () => {
+      if (!selected) return;
+      okBtn.disabled = true;
+      let nr = null;
+      try { nr = await chrome.runtime.sendMessage({ type: 'pick', name, item: selected }); } catch { nr = null; }
+      okBtn.disabled = false;
+      if (nr && !nr.error) { onPick(nr); cur = nr; okBtn.hidden = true; okBtn.textContent = '✓ Elmentve!'; done(); }
+    });
+
+    function onKey(e) { if (e.key === 'Escape') { e.stopPropagation(); done(); } }
+    function done() {
+      modalOpen = false;
+      seq++;
+      ov.remove();
+      document.removeEventListener('keydown', onKey, true);
+    }
+    document.addEventListener('keydown', onKey, true);
+    close.addEventListener('click', done);
+    ov.addEventListener('click', (e) => { if (e.target === ov) done(); });
+    loadAlts('');
   }
 
   function emojiFor(name) {
@@ -373,6 +510,44 @@
   .muted { color: #9a8ba8; }
   .bad { border: 0; background: transparent; cursor: pointer; font-size: 11px; padding: 0 2px; opacity: .5; }
   .bad:hover { opacity: 1; }
+  .imgbox { position: relative; }
+  .imgbox.zoom { cursor: zoom-in; }
+  .imgbox.zoom:hover .pic { transform: scale(1.04); }
+  .pic { transition: transform .15s ease; }
+  .approx { position: absolute; left: 4px; bottom: 4px; background: rgba(255,255,255,.9); color: #7b2f9e;
+    font-size: 10px; font-weight: 700; border-radius: 6px; padding: 1px 5px; }
+  .pinned { position: absolute; right: 4px; top: 4px; background: #3bb273; color: #fff; font-size: 11px;
+    font-weight: 800; border-radius: 999px; width: 18px; height: 18px; display: flex; align-items: center; justify-content: center; }
+  .overlay { position: fixed; inset: 0; background: rgba(45,20,60,.55); display: flex; align-items: center;
+    justify-content: center; z-index: 2; font: 14px/1.35 "Nunito", "Open Sans", system-ui, sans-serif; color: #2d2340; }
+  .modal { background: #fff; border: 3px solid #b86fd6; border-radius: 20px; padding: 14px 16px; box-sizing: border-box;
+    width: min(720px, calc(100vw - 24px)); max-height: calc(100vh - 24px); overflow: auto;
+    box-shadow: 0 16px 50px rgba(40,10,60,.45); }
+  .mhead { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; }
+  .mtitle { flex: 1; font-weight: 800; font-size: 20px; color: #7b2f9e; }
+  .x { border: 0; background: #f2e8f8; color: #7b2f9e; font-size: 18px; width: 34px; height: 34px; border-radius: 999px; cursor: pointer; }
+  .x:hover { background: #e6d3f2; }
+  .stage { width: 100%; height: min(52vh, 420px); background: #faf5fd; border-radius: 14px; overflow: hidden;
+    display: flex; align-items: center; justify-content: center; }
+  .stage.empty::after { content: attr(data-emoji); font-size: 90px; }
+  .big { max-width: 100%; max-height: 100%; object-fit: contain; display: block; }
+  .mcap { font-size: 11px; color: #6b5a7a; margin: 6px 2px; overflow-wrap: anywhere; }
+  .ok { display: block; margin: 4px auto 8px; border: 0; background: #3bb273; color: #fff; font-weight: 800; font-size: 15px;
+    padding: 8px 18px; border-radius: 999px; cursor: pointer; box-shadow: inset 0 -3px 0 rgba(0,0,0,.15); }
+  .ok[hidden] { display: none; }
+  .msub { font-weight: 700; color: #7b2f9e; margin: 6px 0 4px; }
+  .search { display: flex; gap: 6px; margin-bottom: 8px; }
+  .search input { flex: 1; min-width: 0; border: 2px solid #e1cdee; border-radius: 999px; padding: 6px 12px; font: inherit; }
+  .search input:focus { outline: none; border-color: #b86fd6; }
+  .go { border: 0; background: #2f8fe0; color: #fff; font-weight: 700; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+  .alts { display: grid; grid-template-columns: repeat(auto-fill, minmax(92px, 1fr)); gap: 8px; min-height: 60px; }
+  .alts.loading .hint { animation: pulse 1s ease-in-out infinite alternate; }
+  .hint { grid-column: 1 / -1; color: #9a8ba8; text-align: center; padding: 14px; }
+  .alt { padding: 0; border: 3px solid transparent; border-radius: 12px; overflow: hidden; aspect-ratio: 1 / 1;
+    background: #efe4f6; cursor: pointer; }
+  .alt img { width: 100%; height: 100%; object-fit: cover; display: block; }
+  .alt:hover { border-color: #e1cdee; }
+  .alt.on { border-color: #3bb273; }
   .foot { font-size: 10px; color: #9a8ba8; margin-top: 8px; text-align: right; }
   `;
 })();

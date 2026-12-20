@@ -16,17 +16,43 @@ a menü-tooltip **alatt** megjelenik egy barátságos panel:
 
 A bővítmény ikonjára kattintva nyílnak a beállítások (online keresés ki/be, opcionális Pexels-kulcs, gyorsítótár törlése).
 
+## Kattintás egy képre (új, 1.1)
+Egy ételképre kattintva **nagy nézet** nyílik:
+- nagyban látszik a kép a forrással, a szerzővel és a licenccel;
+- alatta a **„Nem ez az? Válassz jobbat”** rácsban 10–15 másik találat;
+- egy **keresőmező**, ahová magyarul vagy angolul be lehet írni, mit keressen (pl. „brokkolileves”, „chicken stew”);
+- a **„✓ Ez legyen a kép!”** gombbal a választás véglegesen elmentődik (zöld ✓ a kártyán). Mivel a menü
+  visszatérő ételekből áll, minden ételt elég egyszer kijavítani.
+
+A választások a beállítások oldalon fájlba menthetők és egy másik gépen betölthetők (pl. testvér, osztálytárs).
+
+## Okos képkeresés (új, 1.1)
+A korábbi verzió gyakran általános képet adott, ha nem talált pontos egyezést (a „leves” egy spárgakrémleves,
+a „tészta” egy tésztagép, a „csirke” egy egész sült csirke képe volt). Most:
+
+1. **Szóelemzés:** a magyar összetett ételnevet szóelemekre bontja, és angol keresőkifejezést épít belőle:
+   „brokkoli·krém·leves” → *broccoli cream soup*, „csibe·ragu·leves” → *chicken soup*,
+   „csirke·tokány” → *chicken stew*. A „…val/vel” kísérők („bulgurral”, „brokkolirózsával”) csak másodlagosak.
+   Ismert menzaételekhez kész kifejezés van („csurgatott tésztaleves” → *egg drop soup* / *Einlaufsuppe*).
+2. **Több forrás, egyre általánosabb kifejezésekkel:** előbb a magyar név („lencsefőzelék”), majd a pontos angol,
+   végül az általánosabb („chicken stew” → „stew”).
+3. **Minden találat pontozása:** a kép címének és Commons-kategóriáinak egyeznie kell az étel **típusával**
+   (leves, pörkölt, tészta…) **és** legalább egy összetevőjével. Levonás jár az ételben nem szereplő összetevőért
+   (spárga a brokkolilevesnél), a nyers alapanyagért, a tésztagépért, a könyvért, a növényért és az infografikáért.
+   **Gyerekvédelmi szűrő** szűri ki az alkoholt és a vágóhídi képeket.
+4. Ha nincs biztos találat, az étel **típusának** általános képe jelenik meg **„hasonló kép”** címkével,
+   és a bővítmény 3 nap múlva újrapróbálja.
+
 ## Képkeresés sorrendje
-1. **Helyi gyorsítótár** (`chrome.storage.local`) – egyszer megtalált kép újra felhasználva.
-2. **Beépített szótár** – 62 gyakori menzaétel + 19 kulcsszó, Wikipédia-szócikkek fő képeivel
-   (Wikimedia Commons, csak CC0 / Public domain / CC BY / CC BY-SA). A leghosszabb egyező név nyer
-   („paradicsomleves betűtésztával” → paradicsomleves).
-3. **Openverse API** – kulcs nélkül, sorba állítva, max. 1 kérés/mp, `mature=false`.
-4. **Magyar Wikipédia** – a találat szócikk fő képe, Commons licenc- és szerzőadatokkal.
-5. **Pexels** – csak ha a beállításokban saját kulcsot adsz meg (ekkor kér engedélyt az `api.pexels.com`-ra).
-6. **Kulcsszavas tartalék** – pl. „…leves” → leves-kép, „…tészta” → tészta-kép. Ezt szándékosan a végére tettem,
-   hogy a „Csiberagú leves” előbb konkrét képet kapjon, és csak akkor általános levest, ha nincs jobb.
-   Ha semmi nincs, egy étel-emoji (🍲, 🍝 …) jelenik meg.
+1. **Helyi gyorsítótár** (`chrome.storage.local`) – a kézzel választott kép mindig elsőbbséget kap.
+2. **Beépített szótár** – gyakori menzaételek ellenőrzött Commons-képei. Csak akkor használja,
+   ha a szótári szó az étel nagy részét lefedi (a „kakaó” bejegyzés nem kerül a „kakaós csigához”).
+3. **Openverse API** – kulcs nélkül, max. 1 kérés/mp, `mature=false`, csak az első kifejezésre
+   (a névtelen kvóta kb. 10 keresés/nap/IP).
+4. **Wikimedia Commons fájlkeresés** + **magyar Wikipédia** – kulcs nélkül, kérések között min. 0,7 mp szünet;
+   HTTP 429 esetén a bővítmény a megadott ideig szünetel.
+5. **Pexels** – csak saját kulccsal (ilyenkor engedélyt kér az `api.pexels.com`-ra).
+6. **„Hasonló kép”** az étel típusa szerint, végül étel-emoji (🍲, 🍝 …).
 
 **Fordítás:** ha a Chrome beépített Translator API-ja elérhető (eszközön futó modell), az ételnevet angolra fordítja
 az Openverse/Pexels kereséshez. Ha a nyelvi modell még nincs letöltve, az első kattintáskor indul a letöltés.
@@ -37,7 +63,7 @@ Ha nem érhető el, a bővítmény fordítás nélkül működik.
 - Az oldalról **csak a menü-tooltip szövegét** olvassa; nevet, felhasználói adatot, űrlapot nem.
 - Kifelé csak az **étel neve** megy (Openverse / Wikipédia / opcionálisan Pexels). Cookie nem megy (`credentials: 'omit'`).
 - A képek `referrerpolicy="no-referrer"`-rel töltődnek, így az iskola oldalának címe sem jut el a képszolgáltatóhoz.
-- Engedélyek: `storage`, host: `api.openverse.org`, `hu.wikipedia.org`; opcionális: `api.pexels.com`.
+- Engedélyek: `storage`, host: `api.openverse.org`, `commons.wikimedia.org`, `hu.wikipedia.org`; opcionális: `api.pexels.com`.
   A content script csak a `https://*.e-menza.hu/*` oldalakon fut.
 - Nincs Google Képkereső vagy egyéb scraping.
 
@@ -51,4 +77,5 @@ Ha nem érhető el, a bővítmény fordítás nélkül működik.
 
 ## Fejlesztés / teszt
 - `node test/parse.test.js` – a tooltip-szöveg feldolgozásának tesztjei (a 3 valódi képernyőkép szövegével).
+- `node test/query.test.js` – a szóelemző és a találat-pontozó tesztjei (a képernyőképek ételeivel).
 - `src/dictionary.js` generált fájl (Wikipédia-szócikkek fő képei + Commons metaadat).

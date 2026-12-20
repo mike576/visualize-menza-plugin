@@ -499,27 +499,77 @@ export const DICTIONARY = {
   "source": "Wikimedia Commons"
  }
 };
+
+// Általános képek az étel TÍPUSA szerint (csak végső tartalék, „hasonló kép” jelöléssel).
 export const KEYWORDS = {
  "leves": {
-  "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/f/ff/Asparagus_soup_%28spargelsuppe%29.jpg/500px-Asparagus_soup_%28spargelsuppe%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-  "page": "https://commons.wikimedia.org/wiki/File:Asparagus_soup_(spargelsuppe).jpg",
-  "author": "Petar Milošević",
+  "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/6f/Chicken_stew_%28Turkey%29.jpg/500px-Chicken_stew_%28Turkey%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "page": "https://commons.wikimedia.org/wiki/File:Chicken_stew_(Turkey).jpg",
+  "author": "E4024",
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source": "Wikimedia Commons"
+ },
+ "krémleves": {
+  "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/05/Cream_soup_with_bread.jpg/500px-Cream_soup_with_bread.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "page": "https://commons.wikimedia.org/wiki/File:Cream_soup_with_bread.jpg",
+  "author": "Geoffreyrabbit",
+  "license": "CC BY-SA 4.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
+  "source": "Wikimedia Commons"
+ },
+ "tészta": {
+  "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/2/22/Pasta_carbonara.jpg/500px-Pasta_carbonara.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "page": "https://commons.wikimedia.org/wiki/File:Pasta_carbonara.jpg",
+  "author": "Dandy1022",
+  "license": "CC BY-SA 3.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/3.0",
+  "source": "Wikimedia Commons"
+ },
+ "főzelék": {
+  "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/07/Fozelek.jpg/500px-Fozelek.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "page": "https://commons.wikimedia.org/wiki/File:Fozelek.jpg",
+  "author": "Flóra Soós",
+  "license": "CC BY 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by/2.0",
+  "source": "Wikimedia Commons"
+ },
+ "pörkölt": {
+  "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Csirkepaprik%C3%A1s.jpg/500px-Csirkepaprik%C3%A1s.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "page": "https://commons.wikimedia.org/wiki/File:Csirkepaprik%C3%A1s.jpg",
+  "author": "János Korom Dr.",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "source": "Wikimedia Commons"
+ },
+ "tokány": {
+  "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Csirkepaprik%C3%A1s.jpg/500px-Csirkepaprik%C3%A1s.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "page": "https://commons.wikimedia.org/wiki/File:Csirkepaprik%C3%A1s.jpg",
+  "author": "János Korom Dr.",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "source": "Wikimedia Commons"
+ },
+ "ragu": {
+  "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Csirkepaprik%C3%A1s.jpg/500px-Csirkepaprik%C3%A1s.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "page": "https://commons.wikimedia.org/wiki/File:Csirkepaprik%C3%A1s.jpg",
+  "author": "János Korom Dr.",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
+  "source": "Wikimedia Commons"
+ },
+ "paprikás": {
+  "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/9/97/Csirkepaprik%C3%A1s.jpg/500px-Csirkepaprik%C3%A1s.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
+  "page": "https://commons.wikimedia.org/wiki/File:Csirkepaprik%C3%A1s.jpg",
+  "author": "János Korom Dr.",
+  "license": "CC BY-SA 2.0",
+  "licenseUrl": "https://creativecommons.org/licenses/by-sa/2.0",
   "source": "Wikimedia Commons"
  },
  "mártás": {
   "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/8/88/Wine_sauces_on_the_sauceboat.jpg/500px-Wine_sauces_on_the_sauceboat.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
   "page": "https://commons.wikimedia.org/wiki/File:Wine_sauces_on_the_sauceboat.jpg",
   "author": "Peachyeung316",
-  "license": "CC BY-SA 4.0",
-  "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
-  "source": "Wikimedia Commons"
- },
- "tészta": {
-  "thumb": "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/3f/%28Pasta%29_by_David_Adam_Kess_%28pic.2%29.jpg/500px-%28Pasta%29_by_David_Adam_Kess_%28pic.2%29.jpg?utm_source=commons.wikimedia.org&utm_campaign=imageinfo&utm_content=thumbnail",
-  "page": "https://commons.wikimedia.org/wiki/File:(Pasta)_by_David_Adam_Kess_(pic.2).jpg",
-  "author": "David Adam Kess",
   "license": "CC BY-SA 4.0",
   "licenseUrl": "https://creativecommons.org/licenses/by-sa/4.0",
   "source": "Wikimedia Commons"

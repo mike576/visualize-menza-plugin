@@ -22,13 +22,13 @@
 <section>
   <h2>Adatvédelem</h2>
   <p class="small">A bővítmény nem gyűjt és nem küld személyes adatot. A képkereséshez csak az étel neve
-  (pl. „paradicsomleves”) megy ki az Openverse / Wikipédia / (opcionálisan) Pexels felé. Nincs saját szerver,
+  (pl. „paradicsomleves”) (vagy annak angol keresőkifejezése, pl. „broccoli cream soup”) megy ki az Openverse / Wikimedia Commons / Wikipédia / (opcionálisan) Pexels felé. Nincs saját szerver,
   nincs statisztika, nincs reklám. A megtalált képek címét csak ezen a gépen tároljuk.</p>
 </section>
 
 <section>
   <h2>Online képkeresés</h2>
-  <label><input type="checkbox" id="useOnline"> Keressen képet az interneten (Openverse, Wikipédia), ha a beépített szótárban nincs</label>
+  <label><input type="checkbox" id="useOnline"> Keressen képet az interneten (Openverse, Wikimedia Commons, Wikipédia), ha a beépített szótárban nincs</label>
   <p class="small">Kikapcsolva csak a beépített szótár képei jelennek meg.</p>
 </section>
 
@@ -44,6 +44,17 @@
   <h2>Gyorsítótár</h2>
   <p class="small" id="cacheInfo"></p>
   <button id="clearCache" class="secondary">Gyorsítótár és tiltott képek törlése</button>
+  <p class="small">A kézzel választott képek (✓) megmaradnak.</p>
+</section>
+
+<section>
+  <h2>Saját képválasztások megosztása</h2>
+  <p class="small">Ha a menüben egy képre kattintva jobbat választottál, az itt elmenthető egy fájlba, és egy másik gépen
+  (pl. testvér, osztálytárs) betölthető. A fájl csak ételneveket és képcímeket tartalmaz, személyes adatot nem.</p>
+  <button id="exportPicks" class="secondary">Választásaim mentése fájlba</button>
+  <label class="secondary-btn"><button id="importBtn" class="secondary" type="button">Választások betöltése fájlból</button>
+  <input type="file" id="importFile" accept="application/json,.json" hidden></label>
+  <div id="pickMsg" class="small"></div>
 </section>
 <script src="options.js"></script>
 </body>
